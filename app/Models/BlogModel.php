@@ -43,7 +43,7 @@ class BlogModel extends Model {
 
     public function getData($id = false,$search='',$orderBy ='',$condition=false) {
         $builder = $this->db->table('blogs as b')
-            ->select('b.id,b.slug,b.title,b.short_note,b.image,b.description,b.type,bh.points,bh.id as pointId,bg.image_url,bg.id as imgId')
+            ->select('b.id,b.slug,b.title,b.short_note,b.image,b.description,b.type,b.created_at,bh.points,bh.id as pointId,bg.image_url,bg.id as imgId')
             ->join('blog_highlights as bh','bh.blog_id = b.id','left')
              ->join('bloggallery as bg','b.id = bg.blog_id','left')
             ->where('b.status',1)
@@ -52,7 +52,14 @@ class BlogModel extends Model {
                 $builder->where(['b.id' => $id]);
             }
             if($search) {
-                $builder->like($orderBy);
+                if (!empty($orderBy)) {
+                    $builder->like($orderBy);
+                } else {
+                    $builder->groupStart()
+                        ->like('b.title', $search)
+                        ->orLike('b.short_note', $search)
+                        ->groupEnd();
+                }
             }
             if($condition) {
                 $builder->where($condition);
@@ -61,7 +68,7 @@ class BlogModel extends Model {
     }
     function singleNews($id = false,$search='',$orderBy ='',$condition=false) {
         $builder = $this->db->table('blogs as b')
-            ->select('b.id,b.slug,b.title,b.short_note,b.image,b.description,b.type,bh.points,bh.id as pointId,bg.image_url,bg.id as imgId')
+            ->select('b.id,b.slug,b.title,b.short_note,b.image,b.description,b.type,b.created_at,bh.points,bh.id as pointId,bg.image_url,bg.id as imgId')
             ->join('blog_highlights as bh','bh.blog_id = b.id','left')
             ->join('bloggallery as bg','bg.blog_id = b.id','left')
             ->where('b.status',1)
@@ -70,7 +77,14 @@ class BlogModel extends Model {
                 $builder->where(['b.id' => $id]);
             }
             if($search) {
-                $builder->like($orderBy);
+                if (!empty($orderBy)) {
+                    $builder->like($orderBy);
+                } else {
+                    $builder->groupStart()
+                        ->like('b.title', $search)
+                        ->orLike('b.short_note', $search)
+                        ->groupEnd();
+                }
             }
             if($condition) {
                 $builder->where($condition);

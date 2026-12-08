@@ -1,3 +1,601 @@
+const BlogContentEditor = (function ($) {
+    const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+    const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
+    const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
+    let blockSeq = 0;
+    const pendingFiles = new Map(); // fileKey -> File
+    const objectUrls = new Map();   // fileKey -> blob URL
+    let insertAfterCard = null;
+    let replaceTargetCard = null;
+    let draggedCard = null;
+
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function formatBytes(bytes) {
+        if (!bytes) return '0 B';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function validateImageFile(file) {
+        if (!file) return 'No file selected.';
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const typeOk = ALLOWED_TYPES.includes((file.type || '').toLowerCase());
+        const extOk = ALLOWED_EXTS.includes(ext);
+
+        if (!typeOk && !extOk) {
+            return `Unsupported image format "${file.name}". Only JPG, JPEG, PNG, and WEBP are allowed.`;
+        }
+        if (file.type && !typeOk) {
+            return `Unsupported MIME type for "${file.name}". Only JPG, JPEG, PNG, and WEBP are allowed.`;
+        }
+        if (file.size > MAX_FILE_SIZE) {
+            return `Image "${file.name}" exceeds the 5 MB size limit.`;
+        }
+        return null;
+    }
+
+    function initTextEditor(editorId, initialHtml) {
+        if (typeof tinymce === 'undefined') return;
+        const existing = tinymce.get(editorId);
+        if (existing) {
+            existing.remove();
+        }
+        tinymce.init({
+            selector: '#' + editorId,
+            plugins: 'lists link image table code',
+            toolbar: 'undo redo | blocks | bold italic underline | bullist numlist | link insertBlockImage | code',
+            block_formats: 'Paragraph=p; Heading 1=h1; Heading 2=h2; Heading 3=h3; Heading 4=h4; Heading 5=h5; Heading 6=h6',
+            height: 240,
+            menubar: false,
+            branding: false,
+            promotion: false,
+            convert_urls: false,
+            setup: function (editor) {
+                editor.ui.registry.addButton('insertBlockImage', {
+                    icon: 'image',
+                    tooltip: 'Upload & Insert Image Below',
+                    onAction: function () {
+                        const textareaEl = document.getElementById(editorId);
+                        insertAfterCard = textareaEl ? textareaEl.closest('.blog-block-card') : null;
+                        $('#blockMultiImageInput').val('').trigger('click');
+                    }
+                });
+                editor.on('init', function () {
+                    editor.setContent(initialHtml || '');
+                });
+                editor.on('change keyup blur', function () {
+                    editor.save();
+                });
+            }
+        });
+    }
+
+    function getTextEditorContent(cardEl) {
+        const editorId = cardEl.getAttribute('data-editor-id');
+        if (editorId && typeof tinymce !== 'undefined') {
+            const ed = tinymce.get(editorId);
+            if (ed) {
+                ed.save();
+                return ed.getContent();
+            }
+        }
+        const ta = cardEl.querySelector('.blog-block-editor');
+        return ta ? ta.value : '';
+    }
+
+    function destroyTextEditor(cardEl) {
+        const editorId = cardEl.getAttribute('data-editor-id');
+        if (editorId && typeof tinymce !== 'undefined') {
+            const ed = tinymce.get(editorId);
+            if (ed) {
+                ed.save();
+                ed.remove();
+            }
+        }
+    }
+
+    function refreshOrderLabels() {
+        const cards = $('#contentBlocksList > .blog-block-card');
+        const total = cards.length;
+        cards.each(function (index) {
+            const card = $(this);
+            const type = card.attr('data-block-type');
+            const label = type === 'image' ? 'Image' : 'Text Section';
+            card.find('.block-order-label').text(`#${index + 1} • ${label}`);
+            card.find('.move-block-up').prop('disabled', index === 0).toggleClass('opacity-40 cursor-not-allowed', index === 0);
+            card.find('.move-block-down').prop('disabled', index === total - 1).toggleClass('opacity-40 cursor-not-allowed', index === total - 1);
+        });
+        $('#blocksCountBadge').text(`${total} block${total === 1 ? '' : 's'}`);
+    }
+
+    function insertCardElement(cardEl, afterEl) {
+        const container = document.getElementById('contentBlocksList');
+        if (!container) return;
+        if (afterEl && afterEl.parentNode === container) {
+            if (afterEl.nextSibling) {
+                container.insertBefore(cardEl, afterEl.nextSibling);
+            } else {
+                container.appendChild(cardEl);
+            }
+        } else {
+            container.appendChild(cardEl);
+        }
+        refreshOrderLabels();
+    }
+
+    function addTextBlock(initialHtml = '', afterEl = null) {
+        const uid = ++blockSeq;
+        const editorId = `block_tinymce_${uid}`;
+        const card = document.createElement('div');
+        card.className = 'blog-block-card bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden';
+        card.setAttribute('data-block-type', 'text');
+        card.setAttribute('data-editor-id', editorId);
+        card.setAttribute('draggable', 'false');
+
+        card.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gray-100 border-b border-gray-200">
+                <div class="flex items-center gap-2">
+                    <span class="block-drag-handle text-gray-500 hover:text-gray-800 px-1" title="Drag to reorder">
+                        <i class="bi bi-grip-vertical"></i>
+                    </span>
+                    <span class="block-order-label text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">Text Section</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1">
+                    <button type="button" class="move-block-up px-2 py-1 text-xs border border-gray-300 bg-white rounded hover:bg-gray-50" title="Move Up">↑</button>
+                    <button type="button" class="move-block-down px-2 py-1 text-xs border border-gray-300 bg-white rounded hover:bg-gray-50" title="Move Down">↓</button>
+                    <button type="button" class="insert-text-below px-2 py-1 text-xs border border-blue-300 text-blue-700 bg-white rounded hover:bg-blue-50" title="Add Text Below">+ Text</button>
+                    <button type="button" class="insert-image-below px-2 py-1 text-xs border border-emerald-300 text-emerald-700 bg-white rounded hover:bg-emerald-50" title="Insert Image Below">+ Image</button>
+                    <button type="button" class="remove-block-btn px-2 py-1 text-xs border border-red-200 text-red-600 bg-white rounded hover:bg-red-50" title="Remove Block">✕</button>
+                </div>
+            </div>
+            <div class="p-2">
+                <textarea id="${editorId}" class="blog-block-editor w-full">${escapeHtml(initialHtml)}</textarea>
+            </div>
+        `;
+
+        insertCardElement(card, afterEl);
+        initTextEditor(editorId, initialHtml);
+        return card;
+    }
+
+    function addImageBlock(opts = {}, afterEl = null) {
+        const uid = ++blockSeq;
+        let previewUrl = '';
+        let fileKey = '';
+        let statusLabel = 'Saved image';
+        let existingPath = opts.imagePath || '';
+        let blockId = opts.blockId ? String(opts.blockId) : '';
+        let altText = opts.alt || '';
+
+        if (opts.file) {
+            const err = validateImageFile(opts.file);
+            if (err) {
+                toastr.error(err);
+                return null;
+            }
+            fileKey = `bf_${uid}`;
+            pendingFiles.set(fileKey, opts.file);
+            previewUrl = URL.createObjectURL(opts.file);
+            objectUrls.set(fileKey, previewUrl);
+            statusLabel = `New: ${opts.file.name} (${formatBytes(opts.file.size)})`;
+        } else {
+            previewUrl = opts.imageUrl || '';
+        }
+
+        const card = document.createElement('div');
+        card.className = 'blog-block-card bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden';
+        card.setAttribute('data-block-type', 'image');
+        card.setAttribute('data-file-key', fileKey);
+        card.setAttribute('data-block-id', blockId);
+        card.setAttribute('data-existing-path', existingPath);
+        card.setAttribute('draggable', 'false');
+
+        card.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-emerald-50/70 border-b border-gray-200">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="block-drag-handle text-gray-500 hover:text-gray-800 px-1" title="Drag to reorder">
+                        <i class="bi bi-grip-vertical"></i>
+                    </span>
+                    <span class="block-order-label text-xs font-semibold text-emerald-700 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded">Image</span>
+                    <span class="block-image-status text-xs text-gray-600 truncate max-w-[220px]">${escapeHtml(statusLabel)}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1">
+                    <button type="button" class="move-block-up px-2 py-1 text-xs border border-gray-300 bg-white rounded hover:bg-gray-50" title="Move Up">↑</button>
+                    <button type="button" class="move-block-down px-2 py-1 text-xs border border-gray-300 bg-white rounded hover:bg-gray-50" title="Move Down">↓</button>
+                    <button type="button" class="replace-image-btn px-2 py-1 text-xs border border-amber-300 text-amber-700 bg-white rounded hover:bg-amber-50" title="Replace Image">Replace</button>
+                    <button type="button" class="insert-text-below px-2 py-1 text-xs border border-blue-300 text-blue-700 bg-white rounded hover:bg-blue-50" title="Add Text Below">+ Text</button>
+                    <button type="button" class="insert-image-below px-2 py-1 text-xs border border-emerald-300 text-emerald-700 bg-white rounded hover:bg-emerald-50" title="Insert Image Below">+ Image</button>
+                    <button type="button" class="remove-block-btn px-2 py-1 text-xs border border-red-200 text-red-600 bg-white rounded hover:bg-red-50" title="Remove Image">✕</button>
+                </div>
+            </div>
+            <div class="p-3 space-y-2 image-drop-target">
+                <div class="bg-gray-50 border border-gray-200 rounded p-2 flex items-center justify-center">
+                    <img src="${escapeHtml(previewUrl)}" alt="${escapeHtml(altText)}" class="block-image-preview max-h-60 max-w-full object-contain rounded" />
+                </div>
+                <input type="text" class="block-image-alt w-full px-3 py-1.5 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500" value="${escapeHtml(altText)}" placeholder="Image caption / alt text (optional)" />
+            </div>
+        `;
+
+        insertCardElement(card, afterEl);
+        return card;
+    }
+
+    function replaceImageInCard(cardEl, file) {
+        const err = validateImageFile(file);
+        if (err) {
+            toastr.error(err);
+            return;
+        }
+        const oldKey = cardEl.getAttribute('data-file-key');
+        if (oldKey) {
+            if (objectUrls.has(oldKey)) {
+                URL.revokeObjectURL(objectUrls.get(oldKey));
+                objectUrls.delete(oldKey);
+            }
+            pendingFiles.delete(oldKey);
+        }
+
+        const newKey = `bf_${++blockSeq}`;
+        const previewUrl = URL.createObjectURL(file);
+        pendingFiles.set(newKey, file);
+        objectUrls.set(newKey, previewUrl);
+
+        cardEl.setAttribute('data-file-key', newKey);
+        cardEl.setAttribute('data-existing-path', '');
+        cardEl.setAttribute('data-block-id', '');
+
+        const imgEl = cardEl.querySelector('.block-image-preview');
+        if (imgEl) imgEl.src = previewUrl;
+        const statusEl = cardEl.querySelector('.block-image-status');
+        if (statusEl) statusEl.textContent = `Replaced: ${file.name} (${formatBytes(file.size)})`;
+    }
+
+    function moveCard(cardEl, direction) {
+        const container = document.getElementById('contentBlocksList');
+        if (!container || !cardEl) return;
+
+        const isText = cardEl.getAttribute('data-block-type') === 'text';
+        let savedHtml = '';
+        let editorId = '';
+        if (isText) {
+            editorId = cardEl.getAttribute('data-editor-id');
+            savedHtml = getTextEditorContent(cardEl);
+            destroyTextEditor(cardEl);
+        }
+
+        if (direction === 'up' && cardEl.previousElementSibling) {
+            container.insertBefore(cardEl, cardEl.previousElementSibling);
+        } else if (direction === 'down' && cardEl.nextElementSibling) {
+            container.insertBefore(cardEl.nextElementSibling, cardEl);
+        }
+
+        if (isText && editorId) {
+            initTextEditor(editorId, savedHtml);
+        }
+        refreshOrderLabels();
+    }
+
+    function reorderCardBeforeOrAfter(sourceCard, targetCard, placeAfter) {
+        const container = document.getElementById('contentBlocksList');
+        if (!container || !sourceCard || !targetCard || sourceCard === targetCard) return;
+
+        const isText = sourceCard.getAttribute('data-block-type') === 'text';
+        let savedHtml = '';
+        let editorId = '';
+        if (isText) {
+            editorId = sourceCard.getAttribute('data-editor-id');
+            savedHtml = getTextEditorContent(sourceCard);
+            destroyTextEditor(sourceCard);
+        }
+
+        if (placeAfter) {
+            container.insertBefore(sourceCard, targetCard.nextSibling);
+        } else {
+            container.insertBefore(sourceCard, targetCard);
+        }
+
+        if (isText && editorId) {
+            initTextEditor(editorId, savedHtml);
+        }
+        refreshOrderLabels();
+    }
+
+    function removeCard(cardEl) {
+        if (!cardEl) return;
+        const type = cardEl.getAttribute('data-block-type');
+        if (type === 'text') {
+            destroyTextEditor(cardEl);
+        } else if (type === 'image') {
+            const fileKey = cardEl.getAttribute('data-file-key');
+            if (fileKey) {
+                if (objectUrls.has(fileKey)) {
+                    URL.revokeObjectURL(objectUrls.get(fileKey));
+                    objectUrls.delete(fileKey);
+                }
+                pendingFiles.delete(fileKey);
+            }
+        }
+        cardEl.remove();
+        refreshOrderLabels();
+    }
+
+    function handleFilesInsertion(fileList, afterEl = null) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+
+        let cursor = afterEl;
+        files.forEach(file => {
+            const newCard = addImageBlock({ file }, cursor);
+            if (newCard) {
+                cursor = newCard;
+            }
+        });
+    }
+
+    function reset() {
+        const cards = document.querySelectorAll('#contentBlocksList > .blog-block-card');
+        cards.forEach(card => {
+            if (card.getAttribute('data-block-type') === 'text') {
+                destroyTextEditor(card);
+            }
+        });
+        objectUrls.forEach(url => URL.revokeObjectURL(url));
+        objectUrls.clear();
+        pendingFiles.clear();
+        insertAfterCard = null;
+        replaceTargetCard = null;
+        draggedCard = null;
+        $('#contentBlocksList').empty();
+        $('#description').val('');
+        $('#content_blocks_input').val('[]');
+        refreshOrderLabels();
+    }
+
+    function loadBlocks(contentBlocks, fallbackDescription = '') {
+        reset();
+        if (Array.isArray(contentBlocks) && contentBlocks.length > 0) {
+            contentBlocks.forEach(blk => {
+                if (blk.block_type === 'image') {
+                    addImageBlock({
+                        blockId: blk.id,
+                        imagePath: blk.image_path,
+                        imageUrl: blk.image_url,
+                        alt: blk.content || ''
+                    });
+                } else {
+                    addTextBlock(blk.content || '');
+                }
+            });
+        } else if (fallbackDescription && fallbackDescription.trim() !== '') {
+            addTextBlock(fallbackDescription);
+        } else {
+            addTextBlock('');
+        }
+    }
+
+    function appendToFormData(formData) {
+        if (typeof tinymce !== 'undefined') {
+            tinymce.triggerSave();
+        }
+        const serialized = [];
+        const htmlParts = [];
+
+        $('#contentBlocksList > .blog-block-card').each(function () {
+            const cardEl = this;
+            const type = cardEl.getAttribute('data-block-type');
+            if (type === 'text') {
+                const html = getTextEditorContent(cardEl);
+                serialized.push({
+                    type: 'text',
+                    html: html
+                });
+                if (html && html.trim() !== '') {
+                    htmlParts.push(html);
+                }
+            } else if (type === 'image') {
+                const fileKey = cardEl.getAttribute('data-file-key') || '';
+                const existingPath = cardEl.getAttribute('data-existing-path') || '';
+                const blockId = cardEl.getAttribute('data-block-id') || '';
+                const alt = ($(cardEl).find('.block-image-alt').val() || '').trim();
+
+                if (fileKey && pendingFiles.has(fileKey)) {
+                    formData.append(`block_files[${fileKey}]`, pendingFiles.get(fileKey));
+                    serialized.push({
+                        type: 'image',
+                        file_key: fileKey,
+                        alt: alt
+                    });
+                } else if (existingPath) {
+                    serialized.push({
+                        type: 'image',
+                        block_id: blockId ? parseInt(blockId, 10) : null,
+                        existing_path: existingPath,
+                        alt: alt
+                    });
+                }
+            }
+        });
+
+        const combinedHtml = htmlParts.join('\n');
+        $('#description').val(combinedHtml);
+        $('#content_blocks_input').val(JSON.stringify(serialized));
+        formData.set('description', combinedHtml);
+        formData.set('content_blocks', JSON.stringify(serialized));
+    }
+
+    function bindEvents() {
+        $('#addTextBlockBtn, #addTextBlockBottomBtn').on('click', function () {
+            addTextBlock('');
+        });
+
+        $('#addImageBlockBtn, #addImageBlockBottomBtn').on('click', function () {
+            insertAfterCard = null;
+            $('#blockMultiImageInput').val('').trigger('click');
+        });
+
+        $('#blockImageDropzone').on('click', function () {
+            insertAfterCard = null;
+            $('#blockMultiImageInput').val('').trigger('click');
+        });
+
+        $('#blockMultiImageInput').on('change', function () {
+            handleFilesInsertion(this.files, insertAfterCard);
+            insertAfterCard = null;
+            this.value = '';
+        });
+
+        $('#blockReplaceImageInput').on('change', function () {
+            if (replaceTargetCard && this.files && this.files[0]) {
+                replaceImageInCard(replaceTargetCard, this.files[0]);
+            }
+            replaceTargetCard = null;
+            this.value = '';
+        });
+
+        // Delegate block button actions
+        $('#contentBlocksList').on('click', '.move-block-up', function () {
+            moveCard($(this).closest('.blog-block-card')[0], 'up');
+        });
+        $('#contentBlocksList').on('click', '.move-block-down', function () {
+            moveCard($(this).closest('.blog-block-card')[0], 'down');
+        });
+        $('#contentBlocksList').on('click', '.insert-text-below', function () {
+            addTextBlock('', $(this).closest('.blog-block-card')[0]);
+        });
+        $('#contentBlocksList').on('click', '.insert-image-below', function () {
+            insertAfterCard = $(this).closest('.blog-block-card')[0];
+            $('#blockMultiImageInput').val('').trigger('click');
+        });
+        $('#contentBlocksList').on('click', '.replace-image-btn', function () {
+            replaceTargetCard = $(this).closest('.blog-block-card')[0];
+            $('#blockReplaceImageInput').val('').trigger('click');
+        });
+        $('#contentBlocksList').on('click', '.remove-block-btn', function () {
+            removeCard($(this).closest('.blog-block-card')[0]);
+        });
+
+        // Drag-and-drop OS image files onto bottom dropzone
+        const dropzone = document.getElementById('blockImageDropzone');
+        if (dropzone) {
+            ['dragenter', 'dragover'].forEach(evt => {
+                dropzone.addEventListener(evt, function (e) {
+                    if (draggedCard) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.add('border-blue-500', 'bg-blue-50');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                dropzone.addEventListener(evt, function (e) {
+                    if (draggedCard) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.remove('border-blue-500', 'bg-blue-50');
+                });
+            });
+            dropzone.addEventListener('drop', function (e) {
+                if (draggedCard) return;
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    handleFilesInsertion(e.dataTransfer.files, null);
+                }
+            });
+        }
+
+        // Drag-and-drop block reordering via handle + dropping image onto an image card to replace
+        const listEl = document.getElementById('contentBlocksList');
+        if (listEl) {
+            listEl.addEventListener('mousedown', function (e) {
+                const handle = e.target.closest('.block-drag-handle');
+                if (handle) {
+                    const card = handle.closest('.blog-block-card');
+                    if (card) card.setAttribute('draggable', 'true');
+                }
+            });
+            listEl.addEventListener('mouseup', function () {
+                listEl.querySelectorAll('.blog-block-card').forEach(c => c.setAttribute('draggable', 'false'));
+            });
+            listEl.addEventListener('dragstart', function (e) {
+                const card = e.target.closest('.blog-block-card');
+                if (!card || card.getAttribute('draggable') !== 'true') {
+                    e.preventDefault();
+                    return;
+                }
+                draggedCard = card;
+                card.classList.add('is-dragging');
+                if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', 'blog-block');
+                }
+            });
+            listEl.addEventListener('dragend', function () {
+                if (draggedCard) {
+                    draggedCard.classList.remove('is-dragging');
+                    draggedCard.setAttribute('draggable', 'false');
+                }
+                draggedCard = null;
+                listEl.querySelectorAll('.blog-block-card').forEach(c => {
+                    c.classList.remove('drag-over-top', 'drag-over-bottom');
+                });
+            });
+            listEl.addEventListener('dragover', function (e) {
+                const targetCard = e.target.closest('.blog-block-card');
+                if (draggedCard && targetCard && targetCard !== draggedCard) {
+                    e.preventDefault();
+                    const rect = targetCard.getBoundingClientRect();
+                    const isAfter = (e.clientY - rect.top) > (rect.height / 2);
+                    listEl.querySelectorAll('.blog-block-card').forEach(c => {
+                        c.classList.remove('drag-over-top', 'drag-over-bottom');
+                    });
+                    targetCard.classList.add(isAfter ? 'drag-over-bottom' : 'drag-over-top');
+                } else if (!draggedCard && targetCard && targetCard.getAttribute('data-block-type') === 'image') {
+                    // Dropping OS image file onto an image card replaces it
+                    e.preventDefault();
+                }
+            });
+            listEl.addEventListener('drop', function (e) {
+                const targetCard = e.target.closest('.blog-block-card');
+                if (draggedCard && targetCard && targetCard !== draggedCard) {
+                    e.preventDefault();
+                    const rect = targetCard.getBoundingClientRect();
+                    const isAfter = (e.clientY - rect.top) > (rect.height / 2);
+                    reorderCardBeforeOrAfter(draggedCard, targetCard, isAfter);
+                    targetCard.classList.remove('drag-over-top', 'drag-over-bottom');
+                } else if (!draggedCard && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    e.preventDefault();
+                    if (targetCard && targetCard.getAttribute('data-block-type') === 'image') {
+                        replaceImageInCard(targetCard, e.dataTransfer.files[0]);
+                    } else {
+                        handleFilesInsertion(e.dataTransfer.files, targetCard);
+                    }
+                }
+            });
+        }
+    }
+
+    $(document).ready(function () {
+        bindEvents();
+    });
+
+    return {
+        reset,
+        loadBlocks,
+        addTextBlock,
+        addImageBlock,
+        appendToFormData
+    };
+})(jQuery);
+
 function openModal(id = false) {
     let modal = $('#newsModal');
     toggleModal('newsModal', true);
@@ -7,50 +605,54 @@ function openModal(id = false) {
     webForm.querySelector('#type').value = '';
     webForm.querySelector('#note').value = '';
     webForm.querySelector('#description').value = '';
-    tinymce.get('description').setContent('');
     $('#selectedPreview').addClass('hidden');
     webForm.querySelector('#previewImg').src = '';
+    $('#selected_image').val('');
+    $('#imageInput').val('');
     const preview = $('#selectedMultiPreview');
     $('.is-invalid').removeClass('is-invalid');
     $('.invalid-feedback').empty();
     prevStep(1);
     let html = '';
-    preview.html(html)
+    preview.html(html);
+    $('#selected_images').val('');
     $('#edit_id').val('');
+    BlogContentEditor.reset();
+
     if (id) {
         $('#edit_id').val(id);
         modal.find('.head').text('Edit');
         fetch(App.cust() + '/edit/' + `${id}`)
             .then(res => res.json())
             .then(result => {
-                if (result) {
-
+                if (result && result[0]) {
                     webForm.querySelector('#title').value = result[0].title;
-                    //webForm.querySelector('#status').value = result[0].status;
                     $('#status').val(result[0].jobType ?? '').trigger('change');
                     $('#duration').val(result[0].duration ?? '').trigger('change');
                     webForm.querySelector('#note').value = result[0].shortnote;
-                    webForm.querySelector('#description').value = result[0].description;
-                    tinymce.get('description').setContent(result[0].description);
+                    webForm.querySelector('#description').value = result[0].description || '';
                     webForm.querySelector('#type').value = result[0].type;
                     webForm.querySelector('#edit_id').value = result[0].careerId;
+
+                    BlogContentEditor.loadBlocks(
+                        result[0].content_blocks || [],
+                        result[0].description || ''
+                    );
+
                     if (result[0].image) {
                         $('#selectedPreview').removeClass('hidden');
                         webForm.querySelector('#previewImg').src = result[0].image;
                     }
                     if (result[0].gallery && result[0].gallery.length > 0) {
-                        console.log(result[0].gallery.length)
-
                         $('#selectedMultiPreview').removeClass('hidden');
                         result[0].gallery.forEach(rs => {
-                            let i = 0;
                             html += `
                         <div class="relative group inline-block m-1">
                         <img src="${rs.img}" class="w-100 h-24 object-cover border rounded">
                         <span class="absolute delete-btn top-1 right-1 bg-red-500 text-white rounded-full p-1 text-xs hidden group-hover:block" data-id="${rs.imgId}">✕</span>
-                        </div>`
-                        })
-                        preview.html(html)
+                        </div>`;
+                        });
+                        preview.html(html);
                     }
                     $("#productWrapper").empty();
                     $("#productWrapper").append(`<div class="border border-gray-200 rounded-lg p-2 new-row text-right">
@@ -61,10 +663,8 @@ function openModal(id = false) {
                             </div>`);
                     if (result[0].highlights && result[0].highlights.length > 0) {
                         result[0].highlights.forEach(carpoin => {
-
-
                             const escapeHtml = (text) => {
-                                return text
+                                return String(text || '')
                                     .replace(/&/g, "&amp;")
                                     .replace(/</g, "&lt;")
                                     .replace(/>/g, "&gt;")
@@ -80,7 +680,7 @@ function openModal(id = false) {
                                     <div class="md:col-span-3">
                                         <label>Highlights Points *</label>
                                         <input type="hidden" name="pointId[]" value="${carpoin.pointId}" />
-                                        <textarea  name="points[]" rows="3" class="w-full border p-2 rounded mb-2 mt-2" placeholder="Another highlight">${safeValue}</textarea>
+                                        <textarea name="points[]" rows="3" class="w-full border p-2 rounded mb-2 mt-2" placeholder="Another highlight">${safeValue}</textarea>
                                         <div class="invalid-feedback" id="points_error"></div>
                                     </div>
                                     <!-- Delete Button -->
@@ -102,10 +702,10 @@ function openModal(id = false) {
                             updateItemNumber();
                         });
                     }
-
                 }
-            })
+            });
     } else {
+        BlogContentEditor.loadBlocks([], '');
         $("#productWrapper").empty();
         $("#productWrapper").append(` <div class="border border-gray-200 rounded-lg p-4 new-row mt-2">
             <div>
@@ -146,27 +746,25 @@ function updateProgress(step) {
 }
 
 function addPoint() {
-    addNewRow()
+    addNewRow();
 }
 
 $(document).on('change', 'input[name="points[]"]', function () {
     let lastSelect = $('input[name="points[]"]').last();
-    // If the changed dropdown is the last one
     if ($(this).is(lastSelect) && $(this).val() !== "") {
         addNewRow();
     }
 });
+
 function updateItemNumber() {
     $('#productWrapper .new-row').each(function (index) {
         let rowIndex = index + 1;
-
         $(this).find('.item-title').text('Item ' + rowIndex);
-
-        // Update category ID and error
         $(this).find('input[name="points[]"]').attr('id', 'points' + rowIndex);
         $(this).find('#points_error').attr('id', 'points' + rowIndex + '_error');
     });
 }
+
 function addNewRow() {
     let newRow = `
     <div class="border border-gray-200 rounded-lg py-2 px-2 new-row mt-2">
@@ -188,31 +786,22 @@ function addNewRow() {
 
     $("#productWrapper").append(newRow);
     updateItemNumber();
-
 }
+
 // Remove row
 $(document).on('click', '.removeRow', function () {
     $(this).closest('.new-row').remove();
 });
 
-
-tinymce.init({
-    selector: '#description',
-    plugins: 'lists link image table code',
-    toolbar: 'undo redo | bold italic underline | bullist numlist | link image | code',
-    height: 300,
-    menubar: false,
-    branding: false
-});
-
 $('#newsForm').on('submit', function (e) {
-    tinymce.triggerSave();
+    e.preventDefault();
     let modal = $('#newsModal');
     const previewImg = $('#previewImg');
     let webForm = $('#newsForm');
-    e.preventDefault();
+
     const formData = new FormData(this);
-    e.preventDefault();
+    BlogContentEditor.appendToFormData(formData);
+
     $('.is-invalid').removeClass('is-invalid');
     $('.invalid-feedback').empty();
     $('#submitBtn').prop('disabled', true).html(
@@ -227,10 +816,10 @@ $('#newsForm').on('submit', function (e) {
         dataType: 'json',
 
         success: function (response) {
-
             if (response.success) {
                 toastr.success(response.message);
                 webForm[0].reset();
+                BlogContentEditor.reset();
                 modal.addClass('hidden');
                 previewImg.attr('src', '');
                 $('#edit_id').val('');
@@ -241,43 +830,47 @@ $('#newsForm').on('submit', function (e) {
                         toastr.error(message.replaceAll('_', ' '));
                         $('#' + field).addClass('is-invalid');
                         $('#' + field + '_error').text(message.replaceAll('_', ' '));
-                    })
-                } else {
-                    if (response.pointsErrors) {
-                        $(".error").remove();
-                        $.each(response.pointsErrors, function (filed, message) {
-                            let parts = filed.split('.');
-                            let fieldName = parts[0];
-                            let index = parts[1];
-                            toastr.error(message);
+                    });
+                } else if (response.pointsErrors) {
+                    $(".error").remove();
+                    $.each(response.pointsErrors, function (filed, message) {
+                        let parts = filed.split('.');
+                        let fieldName = parts[0];
+                        let index = parts[1];
+                        toastr.error(message);
 
-                            if (typeof index !== "undefined") {
-                                let input = $("[name='" + fieldName + "[]']").eq(index);
-                                if (input.length > 0) {
-                                    input.after('<span class="error-text text-danger">' + message + '</span>');
-                                }
-
-                            } else {
-                                let input = $("input='" + fieldName + "[]'").eq(index);
+                        if (typeof index !== "undefined") {
+                            let input = $("[name='" + fieldName + "[]']").eq(index);
+                            if (input.length > 0) {
+                                input.after('<span class="error-text text-danger">' + message + '</span>');
                             }
-                        })
-
-                    } else {
-                        toastr.error(response.message);
-                    }
+                        }
+                    });
+                } else {
+                    toastr.error(response.message || 'Failed to save.');
                 }
             }
-        }, error: function () {
+        },
+        error: function () {
             toastr.error('An error occurred while saving ');
         },
         complete: function () {
-            // Re-enable submit button
             $('#submitBtn').prop('disabled', false).text('Save ');
         }
-    })
-})
+    });
+});
 
 loadNews();
+
+let searchTimer = null;
+$('#searchProductInput').on('input', function () {
+    clearTimeout(searchTimer);
+    const val = $(this).val();
+    searchTimer = setTimeout(function () {
+        currentPage = 1;
+        loadNews(val);
+    }, 300);
+});
 
 function loadNews(search = '') {
     $.ajax({
@@ -289,26 +882,48 @@ function loadNews(search = '') {
             if (res.success) {
                 renderfun(res);
             } else {
-                html = `<div class="text-center py-8">
+                let html = `<div class="text-center py-8">
                     <h3 class="text-lg font-medium text-gray-700">No Data found</h3>
                     <p class="text-gray-500 mt-1">${(res.message ? res.message : 'Try adjusting your search')}</p>
-                </div>`
+                </div>`;
                 $('#blogtable').html(html);
             }
         }
-    })
+    });
 }
+
 let currentPage = 1;
 let rowsPerPage = 10;
 let allData = [];
+
+function changeRowsPerPage(val) {
+    rowsPerPage = parseInt(val, 10) || 10;
+    currentPage = 1;
+    renderfun(allData);
+}
+
+function prevPage() {
+    if (currentPage > 1) {
+        currentPage--;
+        renderfun(allData);
+    }
+}
+
+function nextPage(totalPages) {
+    if (currentPage < totalPages) {
+        currentPage++;
+        renderfun(allData);
+    }
+}
+
 function renderfun(response) {
     let html = '';
     allData = response;
-    if (response.result.length === 0) {
+    if (!response.result || response.result.length === 0) {
         html += `<div class="text-center py-8">
                     <h3 class="text-lg font-medium text-gray-700">No Data found</h3>
-                    <p class="text-gray-500 mt-1">${(results.message ? results.message : 'Try adjusting your search')}</p>
-                </div>`
+                    <p class="text-gray-500 mt-1">${(response.message ? response.message : 'Try adjusting your search')}</p>
+                </div>`;
         $('#blogtable').html(html);
     } else {
         let start = (currentPage - 1) * rowsPerPage;
@@ -327,7 +942,7 @@ function renderfun(response) {
                         <th class="px-4 py-3 text-center font-medium">Actions</th>
                     </tr>
                 </thead>
-                <tbody class="bg-white divide-y divide-gray-200">`
+                <tbody class="bg-white divide-y divide-gray-200">`;
         paginatedData.forEach(function (item, idx) {
             html += `<tr>
                 <td class="px-2 py-2 whitespace-nowrap border border-gray-300">${start + idx + 1}</td>
@@ -339,7 +954,7 @@ function renderfun(response) {
                     </div>
                 </td>
                 <td class="px-2 py-2 text-gray-700 break-words max-w-x border border-gray-300 font-extralight">${item.title}</td>
-                <td class="px-2 py-2 text-gray-700 break-words max-w-x border border-gray-300 font-extralight">`
+                <td class="px-2 py-2 text-gray-700 break-words max-w-x border border-gray-300 font-extralight">`;
             if (item.highlights) {
                 let highlights = item.highlights;
                 highlights.forEach(points => {
@@ -350,7 +965,7 @@ function renderfun(response) {
                                 </div>
                                 <div> <p class="px-2 py-2 m-1 text-gray-700 break-words max-w-x border border-gray-300 font-extralight text-xs">${points.points}</p></div>
                                 </div>`;
-                })
+                });
             }
             html += `</td>
                 <td class="px-2 py-2 text-gray-700 break-words max-w-x border border-gray-300 font-extralight text-xs">${item.shortnote}</td>
@@ -369,7 +984,6 @@ function renderfun(response) {
                 <div>
                     <label class="mr-2">Rows per page:</label>
                     <select onchange="changeRowsPerPage(this.value)" class="px-2 py-1 border rounded">
-                
                         <option value="10"  ${rowsPerPage == 10 ? 'selected' : ''}>10</option>
                         <option value="20"  ${rowsPerPage == 20 ? 'selected' : ''}>20</option>
                         <option value="50"  ${rowsPerPage == 50 ? 'selected' : ''}>50</option>
@@ -382,10 +996,10 @@ function renderfun(response) {
                     <button onclick="nextPage(${totalPages})" ${currentPage === totalPages ? 'disabled' : ''} class="px-3 py-1 bg-gray-200 rounded disabled:opacity-50">Next</button>
                 </div>
             </div>`;
-
     }
     $('#blogtable').html(html);
 }
+
 function deleteItem(e) {
     let id = $(e).data('id');
     if (confirm('are you sure You want to Delete This')) {
@@ -402,7 +1016,7 @@ function deleteItem(e) {
                         Swal.fire({ title: "Oops!", text: response.message, icon: "error" });
                     }
                 }
-            })
+            });
         } else {
             toastr.error('OOps Item Not Found !Pls try later', 'Error', {
                 allProductstimeOut: 10000,
@@ -414,29 +1028,11 @@ function deleteItem(e) {
     }
 }
 
-// function deleteGallery(e) {
-//     if(e) {
-//         if(confirm('are you sure . You want to delete this ?'))
-//         fetch(App.getSiteurl()+'admin/delete-gallery/'+`${e}`, {
-//             method: 'POST',    
-//         }).then(res => res.json()).then(response => {
-//             if(response) {
-
-//             }
-//         });
-//     }
-// }
 document.addEventListener('click', function (e) {
     if (e.target.classList.contains('delete-btn')) {
         const btn = e.target;
         const galleryId = btn.getAttribute('data-id');
-        console.log('Deleting gallery:', galleryId);
-
-        // Hide the parent .relative div
         const parentDiv = btn.closest('.relative');
-        // if (parentDiv) {
-        //     parentDiv.style.display = 'none';
-        // }
         if (confirm('are you sure . You want to delete this ?')) {
             fetch(App.getSiteurl() + 'admin/news/delete-gallery/' + galleryId, {
                 method: 'POST',
@@ -453,8 +1049,7 @@ document.addEventListener('click', function (e) {
                     } else {
                         toastr.error(result.message);
                     }
-                })
+                });
         }
-
     }
-})
+});

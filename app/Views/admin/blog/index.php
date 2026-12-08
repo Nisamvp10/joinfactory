@@ -1,5 +1,29 @@
 <?= $this->extend('template/layout/main') ?>
 <?= $this->section('content') ?>
+<style>
+.tox-tinymce-aux {
+    z-index: 99999 !important;
+}
+.blog-block-card {
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.blog-block-card.is-dragging {
+    opacity: 0.5;
+    border-color: #2563eb;
+}
+.blog-block-card.drag-over-top {
+    box-shadow: 0 -3px 0 0 #2563eb;
+}
+.blog-block-card.drag-over-bottom {
+    box-shadow: 0 3px 0 0 #2563eb;
+}
+.block-drag-handle {
+    cursor: grab;
+}
+.block-drag-handle:active {
+    cursor: grabbing;
+}
+</style>
     <!-- titilebar -->
     <div class="flex items-center justify-between">
         <div class="col-lg-12">
@@ -42,7 +66,7 @@
 </div><!-- body -->
 <!-- productModal -->
 
- <?= view('modal/newsModal');?>
+ <?= view('modal/blogModal');?>
 <!-- view('modal/editBannerModal'); -->
 <?= view('modal/uploadGalleryModal');?>
 <?= view('modal/multiImgModal');?>
