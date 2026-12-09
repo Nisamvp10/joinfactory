@@ -183,11 +183,11 @@
         <div class="row">
             <div class="col-lg-12">
                 <div class="page-header-box">
-                    <h1 class="text-anime-style-3" data-cursor="-opaque"><?= esc($blogsData['title'] ?: ucwords($page ?? 'Case Study')) ?></h1>
+                    <h1 class="text-anime-style-3" data-cursor="-opaque"><?= esc($blogsData['title'] ?: ucwords($page ?? 'Blog')) ?></h1>
                     <nav class="wow fadeInUp">
                         <ol class="breadcrumb">
                             <li class="breadcrumb-item"><a href="<?= base_url() ?>">home</a></li>
-                            <li class="breadcrumb-item"><a href="<?= base_url('case-studies') ?>">Case Studies</a></li>
+                            <li class="breadcrumb-item"><a href="<?= base_url('case-studies') ?>">Blogs</a></li>
                             <li class="breadcrumb-item active" aria-current="page"><?= esc($blogsData['title'] ?? '') ?></li>
                         </ol>
                     </nav>
@@ -293,8 +293,8 @@
                         <?php endif; ?>
 
                         <div class="mt-4 pt-4 border-top">
-                            <a href="<?= base_url('case-studies') ?>" class="text-decoration-none fw-medium">
-                                &larr; Back to All Case Studies
+                            <a href="<?= base_url('blogs') ?>" class="text-decoration-none fw-medium">
+                                &larr; Back to All Blogs
                             </a>
                         </div>
                     </article>
@@ -304,7 +304,7 @@
                 <div class="col-lg-4">
                     <?php if (!empty($recentBlog)): ?>
                         <div class="blog-sidebar-card">
-                            <h3 class="h5 fw-semibold mb-3">Recent Case Studies</h3>
+                            <h3 class="h5 fw-semibold mb-3">Recent Blogs</h3>
                             <?php foreach (array_slice($recentBlog, 0, 5) as $rb): ?>
                                 <div class="blog-recent-item">
                                     <img src="<?= validImg($rb->image ?? '') ?>" alt="<?= esc($rb->title ?? '') ?>" class="blog-recent-thumb">

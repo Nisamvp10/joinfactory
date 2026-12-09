@@ -152,8 +152,8 @@ $routes->get('news-details/(:segment)', 'NewsController::details/$1');
 $routes->get('services','ServiceController::index');
 $routes->get('service/(:segment)','ServiceController::details/$1');
 //case studies
-$routes->get('case-studies','CasestudiesController::index');
-$routes->get('case-study/(:segment)','CasestudiesController::details/$1');
+$routes->get('blogs','CasestudiesController::index');
+$routes->get('blog/(:segment)','CasestudiesController::details/$1');
 //contact
 
 //services

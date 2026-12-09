@@ -20,7 +20,7 @@ class CasestudiesController extends BaseController {
 
     public function index() {
         $this->blogModel->ensureSeoColumnsExist();
-        $page = "case studies";
+        $page = "Blogs";
         $blogs = $this->blogModel
             ->where(['status' => 1, 'publish_status' => 'published'])
             ->orderBy('id', 'DESC')
@@ -29,13 +29,13 @@ class CasestudiesController extends BaseController {
 
         $siteName = function_exists('getappdata') ? (string) getappdata('company_name') : '';
         $seo = [
-            'title'       => $siteName !== '' ? 'Case Studies | ' . $siteName : 'Case Studies',
+            'title'       => $siteName !== '' ? 'Blogs | ' . $siteName : 'Blogs',
             'description' => function_exists('getappdata') ? (string) getappdata('meta_description') : '',
             'keywords'    => function_exists('getappdata') ? (string) getappdata('meta_keywords') : '',
             'robots'      => 'index, follow',
             'canonical'   => base_url('case-studies'),
             'og_type'     => 'website',
-            'og_title'    => $siteName !== '' ? 'Case Studies | ' . $siteName : 'Case Studies',
+            'og_title'    => $siteName !== '' ? 'Blogs | ' . $siteName : 'Blogs',
             'og_url'      => base_url('case-studies'),
         ];
 
@@ -48,7 +48,7 @@ class CasestudiesController extends BaseController {
         }
 
         $this->blogModel->ensureSeoColumnsExist();
-        $page = "case studies";
+        $page = "Blogs";
         $blogs = $this->blogModel->singleNews('', '', '', [
             'b.slug'           => $slug,
             'b.publish_status' => 'published',
