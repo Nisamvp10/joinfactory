@@ -142,6 +142,26 @@
     object-fit: cover;
     flex-shrink: 0;
 }
+.blog-disclaimer-box {
+    margin-top: 2rem;
+    padding: 1.15rem 1.25rem;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-left: 4px solid #d97706;
+    border-radius: 12px;
+}
+.blog-disclaimer-box h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #92400e;
+    margin-bottom: 0.45rem;
+}
+.blog-disclaimer-box p {
+    font-size: 0.925rem;
+    line-height: 1.65;
+    color: #78350f;
+    margin-bottom: 0;
+}
 @media (max-width: 991px) {
     .blog-detail-article {
         padding: 1.5rem;
@@ -234,6 +254,13 @@
                             <?php endif; ?>
                         </div>
 
+                        <?php if (!empty($blogsData['disclaimer'])): ?>
+                            <aside class="blog-disclaimer-box" aria-label="Disclaimer">
+                                <h3>Disclaimer</h3>
+                                <p><?= nl2br(esc($blogsData['disclaimer'])) ?></p>
+                            </aside>
+                        <?php endif; ?>
+
                         <?php if (!empty($blogsData['points'])): ?>
                             <div class="mt-4 pt-4 border-top">
                                 <h3 class="h5 fw-semibold mb-3">Key Highlights</h3>
@@ -264,6 +291,12 @@
                                 </div>
                             </div>
                         <?php endif; ?>
+
+                        <div class="mt-4 pt-4 border-top">
+                            <a href="<?= base_url('case-studies') ?>" class="text-decoration-none fw-medium">
+                                &larr; Back to All Case Studies
+                            </a>
+                        </div>
                     </article>
                 </div>
 

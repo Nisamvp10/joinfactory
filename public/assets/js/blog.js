@@ -596,6 +596,74 @@ const BlogContentEditor = (function ($) {
     };
 })(jQuery);
 
+function slugifyText(text) {
+    return String(text || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/[\s-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+function updateSlugPreview(slugVal) {
+    const base = App.getSiteurl ? App.getSiteurl() : '/';
+    const normalizedBase = base.endsWith('/') ? base : base + '/';
+    $('#slugPreviewUrl').text(normalizedBase + 'case-study/' + (slugVal || ''));
+}
+
+function updateSeoCounters() {
+    const ptLen = ($('#page_title').val() || '').length;
+    $('#pageTitleCount').text(`${ptLen} / 70`).toggleClass('text-amber-600', ptLen > 70);
+    const mdLen = ($('#meta_description').val() || '').length;
+    $('#metaDescCount').text(`${mdLen} / 160`).toggleClass('text-amber-600', mdLen > 160);
+}
+
+function syncPublishButtonLabel() {
+    const status = $('#publish_status').val() || 'published';
+    if (status === 'draft') {
+        $('#submitBtn').text('Save Draft');
+    } else {
+        $('#submitBtn').text('Save & Publish');
+    }
+}
+
+$(document).ready(function () {
+    $('#title').on('input', function () {
+        const slugInput = $('#slug');
+        if (slugInput.attr('data-manual') !== 'true') {
+            const generated = slugifyText($(this).val());
+            slugInput.val(generated);
+            updateSlugPreview(generated);
+        }
+    });
+
+    $('#slug').on('input', function () {
+        $(this).attr('data-manual', 'true');
+        updateSlugPreview(slugifyText($(this).val()));
+    });
+
+    $('#slug').on('blur', function () {
+        const cleaned = slugifyText($(this).val());
+        $(this).val(cleaned);
+        updateSlugPreview(cleaned);
+    });
+
+    $('#regenerateSlugBtn').on('click', function () {
+        const generated = slugifyText($('#title').val());
+        $('#slug').attr('data-manual', 'false').val(generated);
+        updateSlugPreview(generated);
+    });
+
+    $('#page_title, #meta_description').on('input', updateSeoCounters);
+    $('#publish_status').on('change', syncPublishButtonLabel);
+
+    $('#saveDraftBtn').on('click', function () {
+        $('#publish_status').val('draft');
+        syncPublishButtonLabel();
+        $('#newsForm').trigger('submit');
+    });
+});
+
 function openModal(id = false) {
     let modal = $('#newsModal');
     toggleModal('newsModal', true);
@@ -605,6 +673,23 @@ function openModal(id = false) {
     webForm.querySelector('#type').value = '';
     webForm.querySelector('#note').value = '';
     webForm.querySelector('#description').value = '';
+    $('#page_title').val('');
+    $('#slug').val('').attr('data-manual', 'false');
+    $('#meta_keywords').val('');
+    $('#meta_description').val('');
+    $('#disclaimer').val('');
+    $('#og_title').val('');
+    $('#og_description').val('');
+    $('#og_image').val('');
+    $('#canonical_url').val('');
+    $('#robots_index').val('index');
+    $('#robots_follow').val('follow');
+    $('#publish_status').val('published');
+    $('#advancedSeoDetails').prop('open', false);
+    updateSlugPreview('');
+    updateSeoCounters();
+    syncPublishButtonLabel();
+
     $('#selectedPreview').addClass('hidden');
     webForm.querySelector('#previewImg').src = '';
     $('#selected_image').val('');
@@ -626,17 +711,41 @@ function openModal(id = false) {
             .then(res => res.json())
             .then(result => {
                 if (result && result[0]) {
-                    webForm.querySelector('#title').value = result[0].title;
-                    $('#status').val(result[0].jobType ?? '').trigger('change');
-                    $('#duration').val(result[0].duration ?? '').trigger('change');
-                    webForm.querySelector('#note').value = result[0].shortnote;
-                    webForm.querySelector('#description').value = result[0].description || '';
-                    webForm.querySelector('#type').value = result[0].type;
-                    webForm.querySelector('#edit_id').value = result[0].careerId;
+                    const row = result[0];
+                    webForm.querySelector('#title').value = row.title;
+                    $('#status').val(row.jobType ?? '').trigger('change');
+                    $('#duration').val(row.duration ?? '').trigger('change');
+                    webForm.querySelector('#note').value = row.shortnote;
+                    webForm.querySelector('#description').value = row.description || '';
+                    webForm.querySelector('#type').value = row.type;
+                    webForm.querySelector('#edit_id').value = row.careerId;
+
+                    // Populate SEO & Publishing fields
+                    $('#page_title').val(row.page_title || '');
+                    $('#slug').val(row.slug || '').attr('data-manual', 'true');
+                    $('#meta_keywords').val(row.meta_keywords || '');
+                    $('#meta_description').val(row.meta_description || '');
+                    $('#disclaimer').val(row.disclaimer || '');
+                    $('#og_title').val(row.og_title || '');
+                    $('#og_description').val(row.og_description || '');
+                    $('#og_image').val(row.og_image || '');
+                    $('#canonical_url').val(row.canonical_url || '');
+
+                    const robotsStr = String(row.meta_robots || 'index, follow').toLowerCase();
+                    $('#robots_index').val(robotsStr.includes('noindex') ? 'noindex' : 'index');
+                    $('#robots_follow').val(robotsStr.includes('nofollow') ? 'nofollow' : 'follow');
+                    $('#publish_status').val(row.publish_status === 'draft' ? 'draft' : 'published');
+
+                    if (row.og_title || row.og_description || row.og_image || row.canonical_url || robotsStr !== 'index, follow') {
+                        $('#advancedSeoDetails').prop('open', true);
+                    }
+                    updateSlugPreview(row.slug || '');
+                    updateSeoCounters();
+                    syncPublishButtonLabel();
 
                     BlogContentEditor.loadBlocks(
-                        result[0].content_blocks || [],
-                        result[0].description || ''
+                        row.content_blocks || [],
+                        row.description || ''
                     );
 
                     if (result[0].image) {
@@ -826,11 +935,24 @@ $('#newsForm').on('submit', function (e) {
                 loadNews();
             } else {
                 if (response.errors) {
+                    const step1Fields = [
+                        'title', 'type', 'note', 'description',
+                        'page_title', 'slug', 'meta_keywords', 'meta_description',
+                        'disclaimer', 'og_title', 'og_description', 'og_image',
+                        'canonical_url', 'publish_status'
+                    ];
+                    let hasStep1Error = false;
                     $.each(response.errors, function (field, message) {
                         toastr.error(message.replaceAll('_', ' '));
                         $('#' + field).addClass('is-invalid');
                         $('#' + field + '_error').text(message.replaceAll('_', ' '));
+                        if (step1Fields.includes(field)) {
+                            hasStep1Error = true;
+                        }
                     });
+                    if (hasStep1Error) {
+                        prevStep(1);
+                    }
                 } else if (response.pointsErrors) {
                     $(".error").remove();
                     $.each(response.pointsErrors, function (filed, message) {
@@ -855,7 +977,8 @@ $('#newsForm').on('submit', function (e) {
             toastr.error('An error occurred while saving ');
         },
         complete: function () {
-            $('#submitBtn').prop('disabled', false).text('Save ');
+            syncPublishButtonLabel();
+            $('#submitBtn').prop('disabled', false);
         }
     });
 });
@@ -944,6 +1067,17 @@ function renderfun(response) {
                 </thead>
                 <tbody class="bg-white divide-y divide-gray-200">`;
         paginatedData.forEach(function (item, idx) {
+            const isDraft = item.publish_status === 'draft';
+            const statusBadge = isDraft
+                ? '<span class="inline-block px-2 py-0.5 text-xs font-semibold rounded bg-amber-100 text-amber-800 border border-amber-200 mt-1">Draft</span>'
+                : '<span class="inline-block px-2 py-0.5 text-xs font-semibold rounded bg-emerald-100 text-emerald-800 border border-emerald-200 mt-1">Published</span>';
+            const base = App.getSiteurl ? App.getSiteurl() : '/';
+            const normBase = base.endsWith('/') ? base : base + '/';
+            const publicUrl = item.slug ? `${normBase}case-study/${encodeURIComponent(item.slug)}` : '';
+            const slugHtml = item.slug
+                ? `<div class="text-xs text-gray-500 mt-1">/${item.slug}${!isDraft ? ` · <a href="${publicUrl}" target="_blank" class="text-blue-600 hover:underline">View</a>` : ''}</div>`
+                : '';
+
             html += `<tr>
                 <td class="px-2 py-2 whitespace-nowrap border border-gray-300">${start + idx + 1}</td>
                 <td class="px-2 py-2 whitespace-nowrap border border-gray-300">
@@ -953,7 +1087,11 @@ function renderfun(response) {
                         </div>
                     </div>
                 </td>
-                <td class="px-2 py-2 text-gray-700 break-words max-w-x border border-gray-300 font-extralight">${item.title}</td>
+                <td class="px-2 py-2 text-gray-700 break-words max-w-x border border-gray-300 font-extralight">
+                    <div class="font-medium text-gray-900">${item.title}</div>
+                    <div>${statusBadge}</div>
+                    ${slugHtml}
+                </td>
                 <td class="px-2 py-2 text-gray-700 break-words max-w-x border border-gray-300 font-extralight">`;
             if (item.highlights) {
                 let highlights = item.highlights;

@@ -123,6 +123,114 @@
                                 <div class="invalid-feedback" id="description_error"></div>
                             </div>
                         </div>
+
+                        <!-- SEO Details & Publishing Section -->
+                        <div id="blogSeoSection" class="border border-gray-200 rounded-lg bg-gray-50 p-4 space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3">
+                                <div>
+                                    <h3 class="text-base font-semibold text-gray-800 mb-0">SEO Details &amp; Publishing</h3>
+                                    <p class="text-xs text-gray-500 mb-0">Configure search engine metadata, URL slug, disclaimer, and publishing visibility.</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <label for="publish_status" class="text-xs font-semibold text-gray-700 mb-0">Status:</label>
+                                    <select name="publish_status" id="publish_status" class="px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                        <option value="published">Published</option>
+                                        <option value="draft">Draft</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label for="page_title" class="block text-sm font-medium text-gray-700 mb-0">SEO Page Title</label>
+                                        <span id="pageTitleCount" class="text-xs text-gray-400">0 / 70</span>
+                                    </div>
+                                    <input type="text" name="page_title" id="page_title" maxlength="255" class="px-3 py-2 w-full border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Custom HTML &lt;title&gt; (defaults to blog title)">
+                                    <div class="invalid-feedback" id="page_title_error"></div>
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label for="slug" class="block text-sm font-medium text-gray-700 mb-0">URL Slug *</label>
+                                        <button type="button" id="regenerateSlugBtn" class="text-xs text-blue-600 hover:underline">Auto-generate from title</button>
+                                    </div>
+                                    <input type="text" name="slug" id="slug" maxlength="255" data-manual="false" class="px-3 py-2 w-full border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="auto-generated-url-slug">
+                                    <p class="text-xs text-gray-500 mt-1 mb-0 truncate">Public URL: <span id="slugPreviewUrl" class="text-blue-600 font-medium"><?= base_url('case-study/') ?></span></p>
+                                    <div class="invalid-feedback" id="slug_error"></div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="meta_keywords" class="block text-sm font-medium text-gray-700 mb-1">Meta Keywords</label>
+                                <input type="text" name="meta_keywords" id="meta_keywords" class="px-3 py-2 w-full border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="e.g. knee arthroscopy, sports injury, joint preservation">
+                                <div class="invalid-feedback" id="meta_keywords_error"></div>
+                            </div>
+
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label for="meta_description" class="block text-sm font-medium text-gray-700 mb-0">Meta Description</label>
+                                    <span id="metaDescCount" class="text-xs text-gray-400">0 / 160</span>
+                                </div>
+                                <textarea name="meta_description" id="meta_description" rows="2" maxlength="500" class="px-3 py-2 w-full border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Concise summary for search engines (recommended 120–160 characters)..."></textarea>
+                                <div class="invalid-feedback" id="meta_description_error"></div>
+                            </div>
+
+                            <div>
+                                <label for="disclaimer" class="block text-sm font-medium text-gray-700 mb-1">Disclaimer</label>
+                                <textarea name="disclaimer" id="disclaimer" rows="2" class="px-3 py-2 w-full border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Enter medical/editorial disclaimer text to display on this blog post..."></textarea>
+                                <div class="invalid-feedback" id="disclaimer_error"></div>
+                            </div>
+
+                            <!-- Advanced SEO Options -->
+                            <details id="advancedSeoDetails" class="bg-white border border-gray-200 rounded-lg p-3">
+                                <summary class="text-sm font-medium text-gray-700 cursor-pointer select-none">
+                                    Advanced SEO (Open Graph, Canonical URL, Meta Robots)
+                                </summary>
+                                <div class="mt-3 space-y-3 pt-3 border-t border-gray-100">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label for="og_title" class="block text-xs font-medium text-gray-700 mb-1">Open Graph Title</label>
+                                            <input type="text" name="og_title" id="og_title" maxlength="255" class="px-3 py-2 w-full text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Defaults to SEO Page Title or Blog Title">
+                                            <div class="invalid-feedback" id="og_title_error"></div>
+                                        </div>
+                                        <div>
+                                            <label for="canonical_url" class="block text-xs font-medium text-gray-700 mb-1">Canonical URL</label>
+                                            <input type="url" name="canonical_url" id="canonical_url" maxlength="500" class="px-3 py-2 w-full text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Leave blank to auto-generate from slug">
+                                            <div class="invalid-feedback" id="canonical_url_error"></div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="og_description" class="block text-xs font-medium text-gray-700 mb-1">Open Graph Description</label>
+                                        <textarea name="og_description" id="og_description" rows="2" maxlength="500" class="px-3 py-2 w-full text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Defaults to Meta Description or Short Note"></textarea>
+                                        <div class="invalid-feedback" id="og_description_error"></div>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        <div>
+                                            <label for="og_image" class="block text-xs font-medium text-gray-700 mb-1">Open Graph Image URL</label>
+                                            <input type="text" name="og_image" id="og_image" maxlength="500" class="px-3 py-2 w-full text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Defaults to Featured Image">
+                                            <div class="invalid-feedback" id="og_image_error"></div>
+                                        </div>
+                                        <div>
+                                            <label for="robots_index" class="block text-xs font-medium text-gray-700 mb-1">Search Indexing</label>
+                                            <select name="robots_index" id="robots_index" class="px-3 py-2 w-full text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                                <option value="index">Index (Allow search engines)</option>
+                                                <option value="noindex">No Index (Hide from search engines)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label for="robots_follow" class="block text-xs font-medium text-gray-700 mb-1">Link Following</label>
+                                            <select name="robots_follow" id="robots_follow" class="px-3 py-2 w-full text-sm border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                                <option value="follow">Follow (Follow links)</option>
+                                                <option value="nofollow">No Follow (Do not follow links)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
                     </div>
                     <div class="flex justify-end mt-4">
                         <button type="button" class="bg-blue-600 text-white px-4 py-2 rounded" onclick="nextStep(2)">Next</button>
@@ -165,10 +273,11 @@
                         </div>
                         </div>
 
-                        <div class="flex justify-end space-x-4 pt-6 gap-3 border-t border-gray-200">
+                        <div class="flex flex-wrap justify-end space-x-3 pt-6 gap-2 border-t border-gray-200">
                             <button type="button" class="border px-4 py-2 rounded" onclick="prevStep(2)">Previous</button>
-                            <button type="button" data-close="newsModal" class="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors !rounded-md">Cancel</button>
-                            <button type="submit" id="submitBtn" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors !rounded-md">Save</button>
+                            <button type="button" data-close="newsModal" class="px-5 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors !rounded-md">Cancel</button>
+                            <button type="button" id="saveDraftBtn" class="px-5 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors !rounded-md">Save as Draft</button>
+                            <button type="submit" id="submitBtn" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors !rounded-md">Save &amp; Publish</button>
                         </div>
                     </div>
                 </div>

@@ -38,11 +38,11 @@
                                         <?php if (!empty($blog->type)): ?>
                                             <span class="badge bg-light text-dark border mb-2"><?= esc($blog->type) ?></span>
                                         <?php endif; ?>
-                                        <h3 class="h5 mb-2">
+                                        <h2 class="h5 mb-2">
                                             <a href="<?= base_url('case-study/' . esc($blog->slug, 'url')) ?>" class="text-decoration-none text-dark">
                                                 <?= esc($blog->title ?? '') ?>
                                             </a>
-                                        </h3>
+                                        </h2>
                                         <?php if (!empty($blog->short_note)): ?>
                                             <p class="text-muted small mb-3"><?= esc(mb_strimwidth(strip_tags($blog->short_note), 0, 140, '...')) ?></p>
                                         <?php endif; ?>
