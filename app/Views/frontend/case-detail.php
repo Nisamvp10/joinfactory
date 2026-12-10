@@ -305,11 +305,11 @@
                     <?php if (!empty($recentBlog)): ?>
                         <div class="blog-sidebar-card">
                             <h3 class="h5 fw-semibold mb-3">Recent Blogs</h3>
-                            <?php foreach (array_slice($recentBlog, 0, 5) as $rb): ?>
+                            <?php foreach (array_slice($recentBlog, 0, 20) as $rb): ?>
                                 <div class="blog-recent-item">
                                     <img src="<?= validImg($rb->image ?? '') ?>" alt="<?= esc($rb->title ?? '') ?>" class="blog-recent-thumb">
                                     <div>
-                                        <a href="<?= base_url('case-study/' . esc($rb->slug, 'url')) ?>" class="text-decoration-none text-dark fw-medium d-block small">
+                                        <a href="<?= base_url('blog/' . esc($rb->slug, 'url')) ?>" class="text-decoration-none text-dark fw-medium d-block small">
                                             <?= esc($rb->title ?? '') ?>
                                         </a>
                                     </div>
@@ -318,18 +318,22 @@
                         </div>
                     <?php endif; ?>
 
-                    <?php if (!empty($services)): ?>
+                    <?php if (!empty(services())): ?>
                         <div class="blog-sidebar-card">
                             <h3 class="h5 fw-semibold mb-3">Our Services</h3>
-                            <ul class="list-group list-group-flush">
-                                <?php foreach ($services as $srv): ?>
-                                    <li class="list-group-item px-0">
-                                        <a href="<?= base_url('service/' . esc($srv->slug, 'url')) ?>" class="text-decoration-none text-dark small">
-                                            <?= esc($srv->title ?? '') ?>
+                            <!-- <ul class="list-group list-group-flush"> -->
+                                <?php 
+                                            foreach(services() as $navService) :?>
+                                    <div class="blog-recent-item">
+                                    <img src="<?= validImg($navService['image'] ?? '') ?>" alt="<?= esc($navService['category'] ?? '') ?>" class="blog-recent-thumb">
+                                    <div>
+                                        <a href="<?= base_url('services/' . esc($navService['slug'], 'url')) ?>" class="text-decoration-none text-dark fw-medium d-block small">
+                                            <?= esc($navService['category'] ?? '') ?>
                                         </a>
-                                    </li>
+                                    </div>
+                                </div>
                                 <?php endforeach; ?>
-                            </ul>
+                            <!-- </ul> -->
                         </div>
                     <?php endif; ?>
                 </div>
