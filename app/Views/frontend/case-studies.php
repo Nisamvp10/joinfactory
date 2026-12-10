@@ -18,13 +18,13 @@
     </div>
 </div>
 
-<div class="main-section">
+<div class="mainsection mt-3">
     <div class="container">
-        <div class="inner-section bg-light-gray p-3 p-md-4 p-lg-5 rounded-4">
+        <div class="inner-section bg-white rounded-4">
             <?php if (!empty($blogs)): ?>
-                <div class="row g-4">
+                <div class="grid-template-column-3">
                     <?php foreach ($blogs as $blog): ?>
-                        <div class="col-lg-4 col-md-6 col-12">
+                        <div class="">
                             <div class="case-study-item wow fadeInUp h-100 d-flex flex-column bg-white rounded-4 overflow-hidden shadow-sm">
                                 <div class="case-study-image">
                                     <a href="<?= base_url('blog/' . esc($blog->slug, 'url')) ?>" data-cursor-text="View">

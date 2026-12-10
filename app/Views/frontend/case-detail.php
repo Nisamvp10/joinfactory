@@ -4,7 +4,7 @@
 .blog-detail-article {
     background: #ffffff;
     border-radius: 20px;
-    padding: 2rem;
+    padding: 0;
     box-shadow: 0 4px 24px rgba(0, 0, 0, 0.05);
 }
 .blog-featured-media {
@@ -197,9 +197,9 @@
     </div>
 </div>
 
-<div class="page-case-study-single main-section">
+<div class="page-case-study-single mainsection p-0">
     <div class="container">
-        <div class="inner-section bg-light-gray p-3 p-md-4 p-lg-5 rounded-4">
+        <div class="inner-section bg-white rounded-4">
             <div class="row g-4">
                 <!-- Main Blog Content -->
                 <div class="col-lg-8">

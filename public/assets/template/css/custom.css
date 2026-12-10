@@ -8094,6 +8094,12 @@ footer ul {
 /* Main responsive */
 /* meda 991px */
 
+.grid-template-column-3 {
+	display: grid;
+	grid-template-columns: 1fr 1fr 1.06fr;
+	gap: 16px;
+	margin-top: 20px;
+}
 
 @media (max-width: 1000px) {
 	.publication-card {
@@ -8101,11 +8107,22 @@ footer ul {
 
 	}
 
+	.grid-template-column-3 {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 16px;
+		margin-top: 20px;
+	}
+
 }
 
 @media (max-width: 768px) {
 	.section-title {
 		margin-bottom: 10px;
+	}
+
+	.grid-template-column-3 {
+		grid-template-columns: 1fr 1fr;
 	}
 
 	.section-title h3 {
@@ -8145,6 +8162,11 @@ footer ul {
 		height: 20px;
 		display: none;
 	}
+
+	.grid-template-column-3 {
+		grid-template-columns: 1fr;
+	}
+
 
 	.imb-block img {
 		height: auto;
