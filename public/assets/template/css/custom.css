@@ -8111,7 +8111,6 @@ footer ul {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 16px;
-		margin-top: 20px;
 	}
 
 }
