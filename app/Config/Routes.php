@@ -92,6 +92,19 @@ $routes->get('dashboard','admin\AuthController::login');
         $routes->get(slugify(getappdata('services')).'/edit/(:any)','ServiceController::getinfo/$1');
         $routes->delete(slugify(getappdata('services')).'/delete/(:any)','ServiceController::delete/$1');
         $routes->post(slugify(getappdata('services')).'/delete-gallery/(:any)','ServiceController::glleryDelete/$1');
+
+        //locations & directions management
+        $routes->get('locations', 'LocationController::index');
+        $routes->post('locations/clinics/list', 'LocationController::listClinics');
+        $routes->post('locations/clinics/save', 'LocationController::saveClinic');
+        $routes->get('locations/clinics/edit/(:any)', 'LocationController::getClinic/$1');
+        $routes->post('locations/clinics/toggle/(:any)', 'LocationController::toggleClinic/$1');
+        $routes->delete('locations/clinics/delete/(:any)', 'LocationController::deleteClinic/$1');
+        $routes->post('locations/hubs/list', 'LocationController::listHubs');
+        $routes->post('locations/hubs/save', 'LocationController::saveHub');
+        $routes->get('locations/hubs/edit/(:any)', 'LocationController::getHub/$1');
+        $routes->post('locations/hubs/toggle/(:any)', 'LocationController::toggleHub/$1');
+        $routes->delete('locations/hubs/delete/(:any)', 'LocationController::deleteHub/$1');
           
 });
 $routes->group('', ['filter' => 'auth'], function($routes)
@@ -163,6 +176,11 @@ $routes->get('profile','ProfileController::index');
 
 $routes->get('purpose-and-values','ProfileController::purposeAndValues');
 $routes->get('our-clinics','AboutController::clinics');
+$routes->get('locations','LocationsController::index');
+$routes->get('how-to-reach-us','LocationsController::index');
+$routes->get('locations/search-origin','LocationsController::searchOrigin');
+$routes->post('locations/route','LocationsController::calculateRoute');
+$routes->post('locations/compare','LocationsController::compareClinics');
 $routes->get('research','ResearchController::index');
 $routes->get('what-not-to-do','ResearchController::whtnottodo');
 $routes->get('gallery','GalleryController::index');

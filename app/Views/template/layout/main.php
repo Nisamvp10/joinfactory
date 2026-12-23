@@ -243,6 +243,15 @@ if (!empty($userData)){
                     </a>
                 </li>
                 <?php endif; ?>
+
+                <?php if (($userRole ?? 0) == 1 || hasPermission('','view_branches') || hasPermission('','locations')): ?>
+                <li class="nav-item">
+                    <a class="nav-link <?= strpos(uri_string(), 'admin/locations') === 0 ? 'active' : '' ?>" href="<?= base_url('admin/locations') ?>">
+                        <i class="bi bi-geo-alt"></i>
+                        <span>Locations &amp; Routes</span>
+                    </a>
+                </li>
+                <?php endif; ?>
                 
              
                 <!-- <li class="nav-item">

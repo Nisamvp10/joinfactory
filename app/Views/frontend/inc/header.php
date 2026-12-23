@@ -97,12 +97,14 @@
                             </li>
                             
                             <li class="menu-card">
+                                <a class="d-flex align-items-center" href="<?=base_url('locations')?>">
                                 <div class="icon-box">
                                     <span class="fa-solid fa-location-dot"></span>
                                 </div>
                                 <div class="text-box">
                                     <h3>Our Locations</h3>
                                 </div>
+                                </a>
                             </li>
 
                         </ul>
@@ -134,8 +136,9 @@
                                     
                                     </li>
 
-                                    <li class="nav-item submenu"><a class="nav-link" href="#">Our Clinics</a>
+                                    <li class="nav-item submenu"><a class="nav-link" href="<?=base_url('locations')?>">Our Clinics</a>
                                         <ul>                                        
+                                            <li class="nav-item"><a class="nav-link" href="<?=base_url('locations')?>">Locations &amp; Directions</a></li>
                                             <li class="nav-item"><a class="nav-link" href="<?=base_url('our-clinics')?>">Address
                                                 
                                                 
