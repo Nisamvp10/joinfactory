@@ -45,7 +45,7 @@ class ServiceModel extends Model {
     public function getData($id = false,$search='',$orderBy ='',$condition=false) {
         $builder = $this->db->table('services as s')
             ->select('s.id,s.slug,s.title,s.maincate_order,s.point_title,s.variant_title,s.short_note,s.image,s.description,s.category_id,s.sub_category,sh.points,sh.id as pointId,sg.image_url,sg.id as imgId,v.id as varintId,
-          v.title as varinttitle,v.short_note as variantdesc,v.image as varintImg,s.icon,sh.remarks,
+          v.title as varinttitle,v.short_note as variantdesc,v.image as varintImg,v.sort_order as variant_sort_order,s.icon,sh.remarks,
           si.id as subimgId,si.image subImage'
           )
             ->join('service_highlights as sh','sh.service_id = s.id','left')
@@ -53,7 +53,9 @@ class ServiceModel extends Model {
             ->join('variants as v','s.id = v.service_id','left')
             ->join('service_sub_image as si','si.service_id = v.id','left')
             ->where('s.status',1)
-            ->orderBy('s.id','DESC');
+            ->orderBy('s.id','DESC')
+            ->orderBy('v.sort_order','ASC')
+            ->orderBy('v.id','ASC');
             if($id){
                 $builder->where(['s.id' => $id]);
             }
@@ -132,7 +134,7 @@ class ServiceModel extends Model {
          $builder = $this->db->table('services as s')
             ->select('s.id,s.slug,s.title,s.maincate_order,s.variant_title,s.short_note,s.image,s.description,s.category_id,
            v.id as varintId,
-            v.service_id as variantServiceId,v.title as varinttitle,v.short_note as variantdesc,v.image as varintImg,s.icon,
+            v.service_id as variantServiceId,v.title as varinttitle,v.short_note as variantdesc,v.image as varintImg,v.sort_order as variant_sort_order,s.icon,
             si.image as subImg')
             ->join('variants as v','s.id = v.service_id','left')
             ->join('service_sub_image as si','v.id = si.service_id','left')
@@ -152,18 +154,24 @@ class ServiceModel extends Model {
             }else{
                 $builder->orderBy('s.id','ASC');
             }
+            $builder->orderBy('v.sort_order','ASC')
+                    ->orderBy('v.id','ASC')
+                    ->orderBy('si.id','ASC');
             return $builder->get()->getResult();
     }
         public function serviceDetails2($serviceId = false,$search='',$condition=false) {
          $builder = $this->db->table('services as s')
             ->select('s.id,s.slug,s.title,s.variant_title,s.short_note,s.image,s.description,s.category_id,
            v.id as varintId,
-            v.service_id as variantServiceId,v.title as varinttitle,v.short_note as variantdesc,v.image as varintImg,s.icon,
+            v.service_id as variantServiceId,v.title as varinttitle,v.short_note as variantdesc,v.image as varintImg,v.sort_order as variant_sort_order,s.icon,
             si.image as subImg')
             ->join('variants as v','s.id = v.service_id','left')
             ->join('service_sub_image as si','v.id = si.service_id','left')
             ->where('s.status',1)
-            ->orderBy('s.id','DESC');
+            ->orderBy('s.id','DESC')
+            ->orderBy('v.sort_order','ASC')
+            ->orderBy('v.id','ASC')
+            ->orderBy('si.id','ASC');
             if($serviceId){
                 $builder->where(['s.id' => $serviceId]);
             }

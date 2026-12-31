@@ -4,13 +4,16 @@ namespace App\Controllers;
 use CodeIgniter\Controller;
 use App\Models\ServiceModel;
 use App\Models\CategoryModel;
+use App\Models\ServiceSubQuestionModel;
 class ServiceController extends Controller {
     protected $categoryModel;
     protected $serviceModel;
+    protected $subQuestionModel;
 
     function __construct(){
         $this->serviceModel = new ServiceModel();
         $this->categoryModel =  new CategoryModel();
+        $this->subQuestionModel = new ServiceSubQuestionModel();
     }
 
     public function index() {
@@ -95,11 +98,12 @@ class ServiceController extends Controller {
                                 }
                             if (!isset($servicesData[$serviceId]['variants'][$variantId])) {
                                     $servicesData[$serviceId]['variants'][$variantId] = [
+                                    'variantId'    => $variantId,
                                     'serviceTitle' => $serviseitems->varinttitle,
                                     'description'  => $serviseitems->variantdesc,
-                                    'banner' => $serviseitems->image,
-                                    'subImages' => []
-                                
+                                    'banner'       => $serviseitems->image,
+                                    'subImages'    => [],
+                                    'subQuestions' => [],
                                 ];
                             }
                            if (!empty($serviseitems->subImg)) {
@@ -116,6 +120,7 @@ class ServiceController extends Controller {
         }else{
        
         }
+        $servicesData = $this->attachSubQuestionsToServiceData($servicesData);
         $services = array_values($servicesData);
         $titleBar = array_values($titleBar);
         return view($routeView,compact('services','page','titleBar'));
@@ -164,11 +169,13 @@ class ServiceController extends Controller {
                     
                     if (!isset($servicesData[$serviceId]['variants'][$variantId])) {
                         $servicesData[$serviceId]['variants'][$variantId] = [
-                            'serviceId' => $serviceId,
+                            'variantId'    => $variantId,
+                            'serviceId'    => $serviceId,
                             'serviceTitle' => $serviseitems->varinttitle,
-                            'description' => $serviseitems->variantdesc,
-                            'banner' => $serviseitems->image,
-                            'subImages' => [],
+                            'description'  => $serviseitems->variantdesc,
+                            'banner'       => $serviseitems->image,
+                            'subImages'    => [],
+                            'subQuestions' => [],
                         ];
                     }
 
@@ -181,9 +188,38 @@ class ServiceController extends Controller {
             }
 
       
+        $servicesData = $this->attachSubQuestionsToServiceData($servicesData);
         $routeView = 'frontend/service-inner';
         $services = array_values($servicesData);
         $titleBar = array_values($titleBar);
         return view($routeView,compact('services','page','titleBar','subTitle'));
+    }
+
+    /**
+     * Attach ordered active sub-questions and their images to every variant.
+     */
+    private function attachSubQuestionsToServiceData(array $servicesData): array
+    {
+        $variantIds = [];
+        foreach ($servicesData as $service) {
+            foreach (($service['variants'] ?? []) as $variantId => $variant) {
+                if (is_numeric($variantId) && (int) $variantId > 0) {
+                    $variantIds[] = (int) $variantId;
+                }
+            }
+        }
+
+        if (empty($variantIds)) {
+            return $servicesData;
+        }
+
+        $grouped = $this->subQuestionModel->getGroupedByVariantIds($variantIds, false);
+        foreach ($servicesData as $sId => $service) {
+            foreach (($service['variants'] ?? []) as $vId => $variant) {
+                $servicesData[$sId]['variants'][$vId]['subQuestions'] = $grouped[(int) $vId] ?? [];
+            }
+        }
+
+        return $servicesData;
     }
 }

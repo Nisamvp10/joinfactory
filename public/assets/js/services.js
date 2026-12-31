@@ -17,19 +17,55 @@ tinymce.init({
     toolbar_mode: 'wrap',
     menubar: 'format',
 });
+const SUBQ_MAX_BYTES = 5 * 1024 * 1024;
+const SUBQ_ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+let variantKeySeq = 0;
+let subQKeySeq = 0;
+
+function escapeServiceHtml(text) {
+    if (text === null || text === undefined) return "";
+    return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function nextVariantKey() {
+    variantKeySeq += 1;
+    return 'v_' + Date.now() + '_' + variantKeySeq;
+}
+
+function nextSubQKey() {
+    subQKeySeq += 1;
+    return 'sq_' + Date.now() + '_' + subQKeySeq;
+}
+
+function destroyDynamicEditors() {
+    if (typeof tinymce === 'undefined') return;
+    tinymce.get().slice().forEach(editor => {
+        if (editor.id !== 'description') {
+            tinymce.remove(editor);
+        }
+    });
+}
+
 function openModal(id = false) {
     let modal = $('#serviceModal');
     toggleModal('serviceModal', true);
     modal.find('.head').text('Add ');
+    destroyDynamicEditors();
     let webForm = document.getElementById('serviceForm');
     webForm.querySelector('#title').value = '';
     webForm.querySelector('#category').value = '';
     webForm.querySelector('#note').value = '';
-    //webForm.querySelector('#description').value = '';
     webForm.querySelector('#variant_main_title').value = '';
     webForm.querySelector('#pointtitle').value = '';
     webForm.querySelector('#mainCateno').value = '';
-    tinymce.get('description').setContent('');
+    if (tinymce.get('description')) {
+        tinymce.get('description').setContent('');
+    }
     $('#selectedPreview').addClass('hidden');
     webForm.querySelector('#previewImg').src = '';
     $('#selectedIconsPreview').addClass('hidden');
@@ -37,9 +73,10 @@ function openModal(id = false) {
     const preview = $('#selectedMultiPreview');
     $('.is-invalid').removeClass('is-invalid');
     $('.invalid-feedback').empty();
+    $('.error-text').remove();
     prevStep(1);
     let html = '';
-    preview.html(html)
+    preview.html(html);
     $('#edit_id').val('');
     if (id) {
         $('#edit_id').val(id);
@@ -47,42 +84,39 @@ function openModal(id = false) {
         fetch(App.cust() + '/edit/' + `${id}`)
             .then(res => res.json())
             .then(result => {
-                if (result) {
+                if (result && result[0]) {
+                    const svc = result[0];
+                    webForm.querySelector('#title').value = svc.title ?? '';
+                    webForm.querySelector('#note').value = svc.shortnote ?? '';
+                    webForm.querySelector('#description').value = svc.description ?? '';
+                    if (tinymce.get('description')) {
+                        tinymce.get('description').setContent(svc.description ?? '');
+                    }
+                    webForm.querySelector('#edit_id').value = svc.careerId;
+                    webForm.querySelector('#variant_main_title').value = svc.variant_title ?? '';
+                    webForm.querySelector('#pointtitle').value = svc.point_title ?? '';
+                    webForm.querySelector('#mainCateno').value = svc.maincate_order ?? '';
+                    let subCategoryId = svc.subcategoryId ?? '';
+                    $('#category').val(svc.type ?? '').trigger('change', [subCategoryId]);
 
-                    webForm.querySelector('#title').value = result[0].title;
-                    //webForm.querySelector('#status').value = result[0].status;
-                    //  $('#category').val(result[0].type ?? '').trigger('change');
-                    webForm.querySelector('#note').value = result[0].shortnote;
-                    webForm.querySelector('#description').value = result[0].description;
-                    tinymce.get('description').setContent(result[0].description);
-                    webForm.querySelector('#edit_id').value = result[0].careerId;
-                    webForm.querySelector('#variant_main_title').value = result[0].variant_title;
-                    webForm.querySelector('#pointtitle').value = result[0].point_title;
-                    webForm.querySelector('#mainCateno').value = result[0].maincate_order;
-                    let subCategoryId = result[0].subcategoryId ?? '';
-                    // set category & trigger change
-                    $('#category').val(result[0].type ?? '').trigger('change', [subCategoryId]);
-
-                    if (result[0].image) {
+                    if (svc.image) {
                         $('#selectedPreview').removeClass('hidden');
-                        webForm.querySelector('#previewImg').src = result[0].image;
+                        webForm.querySelector('#previewImg').src = svc.image;
                     }
-                    if (result[0].icon) {
+                    if (svc.icon) {
                         $('#selectedIconsPreview').removeClass('hidden');
-                        webForm.querySelector('#iconPreviewImg').src = result[0].icon;
+                        webForm.querySelector('#iconPreviewImg').src = svc.icon;
                     }
-                    if (result[0].gallery && result[0].gallery.length > 0) {
-
+                    if (svc.gallery && svc.gallery.length > 0) {
                         $('#selectedMultiPreview').removeClass('hidden');
-                        result[0].gallery.forEach(rs => {
-                            let i = 0;
+                        svc.gallery.forEach(rs => {
                             html += `
                         <div class="relative group inline-block m-1">
                         <img src="${rs.img}" class="w-100 h-24 object-cover border rounded">
                         <span class="absolute delete-btn top-1 right-1 bg-red-500 text-white rounded-full p-1 text-xs hidden group-hover:block" data-id="${rs.imgId}">✕</span>
-                        </div>`
-                        })
-                        preview.html(html)
+                        </div>`;
+                        });
+                        preview.html(html);
                     }
                     $("#productWrapper").empty();
                     $("#productWrapper").append(`<div class="border border-gray-200 rounded-lg p-2 text-right">
@@ -91,31 +125,15 @@ function openModal(id = false) {
                                     <button type="button" onclick="addPoint()" class="text-blue-600 text-sm">+ Add Point</button>
                                 </div>
                             </div>`);
-                    if (result[0].highlights && result[0].highlights.length > 0) {
-                        result[0].highlights.forEach(carpoin => {
-
-
-                            const escapeHtml = (text) => {
-                                if (text === null || text === undefined) return ""; // return empty or anything you want
-
-                                return String(text)
-                                    .replace(/&/g, "&amp;")
-                                    .replace(/</g, "&lt;")
-                                    .replace(/>/g, "&gt;")
-                                    .replace(/"/g, "&quot;")
-                                    .replace(/'/g, "&#039;");
-                            };
-
-
-
-                            const safeValue = escapeHtml(carpoin.points);
-                            const remarki = escapeHtml(carpoin.remark);
+                    if (svc.highlights && svc.highlights.length > 0) {
+                        svc.highlights.forEach(carpoin => {
+                            const safeValue = escapeServiceHtml(carpoin.points);
+                            const remarki = escapeServiceHtml(carpoin.remark);
 
                             let newRow = `
                             <div class="border border-gray-200 rounded-lg py-2 px-2 new-row mt-2">
                                 <div class="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-4 gap-4">
                                     <div class="md:col-span-3">
-
                                         <div>
                                             <label>Highlights Points *</label>
                                               <input type="hidden" name="pointId[]" value="${carpoin.pointId}" />
@@ -127,9 +145,7 @@ function openModal(id = false) {
                                             <textarea name="remark[]" class="w-full border p-2 rounded mb-2" placeholder="Description">${remarki}</textarea>
                                         <div class="invalid-feedback" id="remark_error"></div>
                                         </div>
-
                                     </div>
-                                    <!-- Delete Button -->
                                     <div class="flex items-end align-items-center">
                                         <button type="button" class="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors removeRow">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash2 w-4 h-4">
@@ -148,52 +164,21 @@ function openModal(id = false) {
                             updateItemNumber();
                         });
                     }
-                    let variantImgIndex = 0;
-                    if (result[0].variants && result[0].variants.length > 0) {
-                        $('#variantWrapper').html('');
-                        result[0].variants.forEach(variant => {
 
-                            let newRow = `
-                            <div class="border border-gray-200 rounded-lg p-4 new-row mt-2">
-                                <input type="hidden" name="variantId[]" value="${variant.varintId ?? ''}" />
-                                <div>
-                                    <label class="block mb-2 text-sm font-semibold">Product Title</label>
-                                    <input type="text" value="${variant.varintTitle ?? ''}" name="variant_title[]" class="w-full border p-2 rounded mb-2" placeholder="Enter Title">
-                                </div>
-                                <div>
-                                    <label class="block mb-2 text-sm font-semibold">Description</label>
-                                    <textarea name="variant_notes[]" class="w-full border p-2 rounded mb-2 wdesc" placeholder="Enter Short Description">${variant.varintdescription ?? ''}</textarea>
-                                </div>
-                                <div>
-                                    <label class="block mb-2 text-sm font-semibold">Image</label>
-                                    <div class="flex">
-                                        <input type="file" multiple class="bg-gray-100 border nixxx px-4 py-2 rounded variantImages hover:bg-gray-200 w-full"  name="variant[${variantImgIndex}][]" accept="image/jpeg, image/jpg, image/png, image/webp,image/svg+xml">
-                                        ${variant.image ? `<img src="${variant.image}" class="w-20 ml-2 h-10 rounded-b-md border" />` : ''}
-                                    </div>`
-                            if (variant.subImages.length > 0) {
-
-                                newRow += ` <div class="variantPreview mt-3 flex flex-wrap gap-2">`;
-                                variant.subImages.forEach(subImg => {
-                                    newRow += `<div id="${subImg.id ?? ''}" class="relative"><input type="hidden" name="variantImgId[]"  value="${subImg.id ?? ''}" /> <button type="button" onclick="removeVariantImage(this)" data-id="${subImg.id}" class="absolute top-0 right-0 bg-red-600 text-white text-xs px-1 rounded"> ✕</button><img src="${subImg.image}" class="w-24 h-24 object-cover border rounded"></div>`
-
-                                })
-                            }
-                            newRow += ` <div class="variantPreview mt-3 flex flex-wrap gap-2"></div>`;
-                            newRow += `</div>
-                                <button type="button"  class="text-red-600 removevariantRow mt-2">Remove</button>
-                            </div>`;
-                            $('#variantWrapper').append(newRow);
-                            variantImgIndex++;
-                            initWdescEditors();
-                            initVariantImageHandler();
+                    $('#variantWrapper').html('');
+                    if (svc.variants && svc.variants.length > 0) {
+                        svc.variants.forEach(variant => {
+                            appendVariantCard(variant);
                         });
+                    } else {
+                        appendVariantCard();
                     }
-
+                    refreshVariantOrderingUI();
                 }
-            })
+            });
     } else {
         $("#productWrapper").empty();
-        $('#variantWrapper').empty()
+        $('#variantWrapper').empty();
         $("#productWrapper").append(` <div class="border border-gray-200 rounded-lg p-4 new-row mt-2">
             <div>
                 <div>
@@ -206,53 +191,31 @@ function openModal(id = false) {
                         <textarea name="remark[]" class="w-full border p-2 rounded mb-2" placeholder="Description"></textarea>
                         <div class="invalid-feedback" id="remark_error"></div>
                     </div>
-
                 <button type="button" onclick="addPoint()" class="text-blue-600 text-sm mb-4">+ Add Point</button>
             </div>
         </div>`);
-        let newRow = `
-                <div class="border border-gray-200 rounded-lg p-4 new-row mt-2">
-                    <div>
-                        <label class="block mb-2 text-sm font-semibold">Product Title</label>
-                        <input type="text" name="variant_title[]" class="w-full border p-2 rounded mb-2" placeholder="Enter Title"> 
-                    </div>
-
-                    <div>
-                        <label class="block mb-2 text-sm font-semibold">Description</label>
-                        <textarea name="variant_notes[]" class="w-full border p-2 rounded mb-2 wdesc"></textarea>
-                    </div>
-                    <div>
-                        <label class="block mb-2 text-sm font-semibold">Image</label>
-                        <input type="file"
-                            name="variant[0][]"
-                            multiple
-                            accept="image/jpeg,image/png,image/webp,image/svg+xml"
-                            class="variantImages bg-gray-100 border px-4 py-2 rounded w-full">
-
-                        <div class="variantPreview mt-3 flex flex-wrap gap-2"></div>
-                    </div>
-
-                </div>`;
-
-        $("#variantWrapper").html(newRow)
-        initWdescEditors();
-        initVariantImageHandler();
-
+        appendVariantCard();
+        refreshVariantOrderingUI();
     }
 }
 
 
-function initWdescEditors() {
-    // Initialize TinyMCE
-    tinymce.init({
-        selector: '.wdesc',
-        plugins: 'lists link image table code', // Note: 'textcolor' is built-in for TinyMCE 5+
-        // Use 'blocks' for headings (works in TinyMCE 5, 6, and 7)
-        toolbar: 'undo redo | blocks | bold italic underline | forecolor backcolor | alignleft aligncenter alignright | bullist numlist | link image | code',
-        block_formats: 'Paragraph=p; Heading 1=h1; Heading 2=h2; Heading 3=h3; Heading 4=h4; Heading 5=h5; Heading 6=h6',
-        height: 250,
-        menubar: false,
-        branding: false
+function initWdescEditors(selector = '.wdesc') {
+    if (typeof tinymce === 'undefined') return;
+    document.querySelectorAll(selector).forEach(el => {
+        if (!el.id) {
+            el.id = 'editor_' + Math.random().toString(36).slice(2, 10);
+        }
+        if (tinymce.get(el.id)) return;
+        tinymce.init({
+            target: el,
+            plugins: 'lists link image table code',
+            toolbar: 'undo redo | blocks | bold italic underline | forecolor backcolor | alignleft aligncenter alignright | bullist numlist | link image | code',
+            block_formats: 'Paragraph=p; Heading 1=h1; Heading 2=h2; Heading 3=h3; Heading 4=h4; Heading 5=h5; Heading 6=h6',
+            height: 220,
+            menubar: false,
+            branding: false
+        });
     });
 }
 function nextStep(step) {
@@ -333,22 +296,6 @@ function addNewRow() {
     updateItemNumber();
 
 }
-function addVariantRow() {
-    let newRow = `
-    <div class="border border-gray-200 rounded-lg p-4 new-row mt-2 flex items-start gap-4">
-        <button type="button" class="removeRow text-red-600 font-semibold">✖</button>
-        <div class="flex-1">
-            <label class="block mb-2 text-sm font-semibold">Product Title</label>
-            <input type="text" name="variantTitle[]" class="w-full border p-2 rounded mb-2" placeholder="Enter Title">
-            <label class="block mb-2 text-sm font-semibold">Description</label>
-            <textarea name="variantnotes[]" class="w-full border p-2 rounded mb-2 " placeholder="Enter Description"></textarea>
-            <label class="block mb-2 text-sm font-semibold">Image</label>
-            <input type="file" name="variant[]" accept="image/*">
-        </div>
-    </div>`;
-    $('#variantWrapper').append(newRow);
-}
-
 // Remove row
 $(document).on('click', '.removeRow', function () {
     const rows = $('#productWrapper .new-row');
@@ -359,11 +306,21 @@ $(document).on('click', '.removeRow', function () {
     }
 });
 $(document).on('click', '.removevariantRow', function () {
-    const rows = $('#variantWrapper .new-row');
+    const rows = $('#variantWrapper .variant-card');
     if (rows.length > 1) {
-        $(this).closest('.new-row').remove();
+        const card = $(this).closest('.variant-card')[0];
+        if (typeof tinymce !== 'undefined') {
+            tinymce.triggerSave();
+            card.querySelectorAll('textarea').forEach(ta => {
+                if (ta.id && tinymce.get(ta.id)) {
+                    tinymce.remove(tinymce.get(ta.id));
+                }
+            });
+        }
+        card.remove();
+        refreshVariantOrderingUI();
     } else {
-        alert('At least one variant is required.');
+        alert('At least one Main Question is required.');
     }
 });
 
@@ -425,55 +382,508 @@ $(function () {
 
 // clos2
 
-//variant
-let variantIndex = 1;
+// Main Question (variant) + Sub-Questions & Multi-Image Management
 
-function addVariantRow() {
+function addVariantRow(variant = null) {
+    appendVariantCard(variant);
+    refreshVariantOrderingUI();
+}
 
-    let newRow = `
-    <div class="border border-gray-200 rounded-lg p-4 new-row mt-2">
-        <div>
-            <label class="block mb-2 text-sm font-semibold">Product Title</label>
-            <input type="text" name="variant_title[]" class="w-full border p-2 rounded mb-2" placeholder="Enter Title">
+function appendVariantCard(variant = null) {
+    const vKey = nextVariantKey();
+    const wrapper = document.getElementById('variantWrapper');
+    const card = document.createElement('div');
+    card.className = 'variant-card new-row border border-gray-300 rounded-xl p-4 bg-white shadow-sm';
+    card.dataset.variantKey = vKey;
+
+    let legacyImgsHtml = '';
+    if (variant && Array.isArray(variant.subImages) && variant.subImages.length > 0) {
+        legacyImgsHtml = variant.subImages.map(subImg => `
+            <div id="${subImg.id ?? ''}" class="relative">
+                <input type="hidden" name="variantImgId[]" value="${subImg.id ?? ''}" />
+                <button type="button" onclick="removeVariantImage(this)" data-id="${subImg.id}" class="absolute top-0 right-0 bg-red-600 text-white text-xs px-1 rounded">✕</button>
+                <img src="${subImg.image}" class="w-24 h-24 object-cover border rounded">
+            </div>
+        `).join('');
+    }
+
+    card.innerHTML = `
+        <input type="hidden" name="variantId[]" value="${variant?.varintId ?? ''}" />
+        <input type="hidden" name="variant_key[]" class="variant-key-input" value="${vKey}" />
+        <input type="hidden" name="variant_sort_order[]" class="variant-sort-input" value="0" />
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-gray-200">
+            <div class="flex items-center gap-2">
+                <span class="variant-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Main Question #1</span>
+                <span class="variant-header-preview text-sm font-medium text-gray-700 truncate max-w-md">${escapeServiceHtml(variant?.varintTitle ?? '')}</span>
+            </div>
+            <div class="flex items-center gap-1">
+                <button type="button" class="move-variant-up px-2 py-1 text-xs border rounded hover:bg-gray-100" title="Move Up">↑</button>
+                <button type="button" class="move-variant-down px-2 py-1 text-xs border rounded hover:bg-gray-100" title="Move Down">↓</button>
+                <button type="button" class="toggle-variant-body px-2 py-1 text-xs border rounded hover:bg-gray-100">Collapse</button>
+                <button type="button" class="removevariantRow px-2 py-1 text-xs text-red-600 border border-red-200 rounded hover:bg-red-50">Remove</button>
+            </div>
         </div>
 
-        <div>
-            <label class="block mb-2 text-sm font-semibold">Description</label>
-            <textarea name="variant_notes[]" class="w-full border p-2 rounded mb-2 wdesc" placeholder="Enter Short Description"></textarea>
+        <div class="variant-card-body space-y-4">
+            <div>
+                <label class="block mb-1 text-sm font-semibold text-gray-700">Main Question / Section Title *</label>
+                <input type="text" value="${escapeServiceHtml(variant?.varintTitle ?? '')}" name="variant_title[]" class="variant-title-input w-full border border-gray-300 p-2 rounded-lg" placeholder="Enter Main Question or Section Title">
+            </div>
+
+            <div>
+                <label class="block mb-1 text-sm font-semibold text-gray-700">Main Description <span class="text-xs font-normal text-gray-500">(optional if Sub Questions are added)</span></label>
+                <textarea id="vdesc_${vKey}" name="variant_notes[]" class="w-full border p-2 rounded mb-2 wdesc" placeholder="Enter Main Question Overview / Description">${escapeServiceHtml(variant?.varintdescription ?? '')}</textarea>
+            </div>
+
+            <div>
+                <label class="block mb-1 text-sm font-semibold text-gray-700">Main Question Images (Optional)</label>
+                <div class="flex items-center">
+                    <input type="file" multiple class="bg-gray-100 border px-4 py-2 rounded variantImages hover:bg-gray-200 w-full" name="variant[${vKey}][]" accept="image/jpeg, image/jpg, image/png, image/webp, image/svg+xml">
+                </div>
+                <div class="variantPreview mt-3 flex flex-wrap gap-2">${legacyImgsHtml}</div>
+            </div>
+
+            <!-- Sub Questions Management -->
+            <div class="sub-questions-section bg-gray-50 border border-blue-100 rounded-xl p-4 mt-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+                            Sub Questions under this Main Question
+                            <span class="subq-count-badge px-2 py-0.5 text-xs rounded-full bg-blue-600 text-white">0</span>
+                        </h4>
+                        <p class="text-xs text-gray-500">Each Sub Question has its own title, description, and independent multiple image gallery.</p>
+                    </div>
+                </div>
+
+                <div class="sub-questions-container space-y-4"></div>
+
+                <div class="mt-3 pt-2 border-t border-gray-200 flex justify-start">
+                    <button type="button" class="add-subq-btn inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition-colors" style="background-color:#059669;color:#ffffff;">
+                        + Add Another Sub Question
+                    </button>
+                </div>
+            </div>
         </div>
+    `;
 
-        <div>
-            <label class="block mb-2 text-sm font-semibold">Image</label>
+    wrapper.appendChild(card);
 
-            <input type="file"
-                name="variant[${variantIndex}][]"
-                multiple
-                accept="image/jpeg, image/jpg, image/png, image/webp, image/svg+xml"
-                class="variantImages bg-gray-100 border px-4 py-2 rounded hover:bg-gray-200 w-full">
+    const titleInput = card.querySelector('.variant-title-input');
+    const previewSpan = card.querySelector('.variant-header-preview');
+    titleInput.addEventListener('input', () => {
+        previewSpan.textContent = titleInput.value;
+    });
 
-            <div class="variantPreview mt-3 flex flex-wrap gap-2"></div>
-        </div>
+    card.querySelector('.toggle-variant-body').addEventListener('click', function () {
+        const body = card.querySelector('.variant-card-body');
+        const hidden = body.classList.toggle('hidden');
+        this.textContent = hidden ? 'Expand' : 'Collapse';
+    });
 
+    card.querySelector('.move-variant-up').addEventListener('click', () => {
+        const prev = card.previousElementSibling;
+        if (prev) moveDomNodeSafely(card, prev, 'before');
+        refreshVariantOrderingUI();
+    });
 
-        <button type="button" onclick="this.parentElement.remove()" class="text-red-600 mt-2">Remove</button>
-    </div>`;
-    document.getElementById('variantWrapper').insertAdjacentHTML('beforeend', newRow);
+    card.querySelector('.move-variant-down').addEventListener('click', () => {
+        const next = card.nextElementSibling;
+        if (next) moveDomNodeSafely(card, next, 'after');
+        refreshVariantOrderingUI();
+    });
 
+    card.querySelector('.add-subq-btn').addEventListener('click', () => {
+        appendSubQuestionCard(card, null);
+    });
+
+    if (variant && Array.isArray(variant.subQuestions) && variant.subQuestions.length > 0) {
+        variant.subQuestions.forEach(sq => {
+            appendSubQuestionCard(card, sq);
+        });
+    }
+
+    initWdescEditors('#vdesc_' + vKey);
     initVariantImageHandler();
-    initWdescEditors();
+    refreshSubQuestionOrderingUI(card);
+}
 
+function appendSubQuestionCard(variantCard, subQ = null) {
+    const sqKey = nextSubQKey();
+    const container = variantCard.querySelector('.sub-questions-container');
+    const sqCard = document.createElement('div');
+    sqCard.className = 'subq-card bg-white border border-gray-200 rounded-lg p-4 shadow-xs';
+    sqCard.dataset.sqKey = sqKey;
+    sqCard.dataset.sqId = subQ?.id ? String(subQ.id) : '';
+
+    sqCard.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-3 border-b border-gray-100">
+            <div class="flex items-center gap-2">
+                <span class="subq-badge px-2 py-0.5 text-xs font-semibold rounded bg-slate-100 text-slate-700">Sub Question #1</span>
+                <span class="subq-title-preview text-sm font-medium text-gray-800 truncate max-w-md">${escapeServiceHtml(subQ?.title ?? '')}</span>
+            </div>
+            <div class="flex items-center gap-1">
+                <button type="button" class="move-subq-up px-2 py-1 text-xs border rounded hover:bg-gray-100" title="Move Up">↑</button>
+                <button type="button" class="move-subq-down px-2 py-1 text-xs border rounded hover:bg-gray-100" title="Move Down">↓</button>
+                <button type="button" class="toggle-subq-body px-2 py-1 text-xs border rounded hover:bg-gray-100">Collapse</button>
+                <button type="button" class="remove-subq-btn px-2 py-1 text-xs text-red-600 border border-red-200 rounded hover:bg-red-50">Remove Sub Question</button>
+            </div>
+        </div>
+
+        <div class="subq-card-body space-y-3">
+            <div>
+                <label class="block mb-1 text-xs font-semibold text-gray-700 uppercase tracking-wide">Sub Question Title *</label>
+                <input type="text" class="subq-title-input w-full border border-gray-300 p-2 rounded-lg text-sm" value="${escapeServiceHtml(subQ?.title ?? '')}" placeholder="e.g., What are the different types of fractures?">
+            </div>
+
+            <div>
+                <label class="block mb-1 text-xs font-semibold text-gray-700 uppercase tracking-wide">Answer / Detailed Description</label>
+                <textarea id="subq_editor_${sqKey}" class="subq-editor w-full border p-2 rounded" placeholder="Write detailed answer...">${escapeServiceHtml(subQ?.description ?? '')}</textarea>
+            </div>
+
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <label class="text-xs font-semibold text-gray-700 uppercase tracking-wide">Images (Multiple Supported — Drag &amp; Drop or Click to Add)</label>
+                    <button type="button" class="subq-browse-btn px-3 py-1.5 text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100">
+                        + Upload / Add More Images
+                    </button>
+                    <input type="file" multiple accept="image/jpeg, image/jpg, image/png, image/webp" class="hidden subq-file-input">
+                </div>
+
+                <div class="subq-dropzone border-2 border-dashed border-gray-300 rounded-lg p-3 bg-gray-50 text-center text-xs text-gray-500 hover:border-blue-400 transition-colors cursor-pointer">
+                    Drag &amp; drop images here, or click to select multiple JPG, JPEG, PNG, WEBP files (max 5 MB each)
+                </div>
+
+                <div class="subq-gallery-grid mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
+        </div>
+    `;
+
+    container.appendChild(sqCard);
+    bindSubQuestionCardEvents(variantCard, sqCard);
+
+    if (subQ && Array.isArray(subQ.images) && subQ.images.length > 0) {
+        const galleryGrid = sqCard.querySelector('.subq-gallery-grid');
+        subQ.images.forEach(img => {
+            galleryGrid.appendChild(createSubQuestionImageCard({
+                existingId: img.id,
+                previewUrl: img.image_url || img.image,
+                caption: img.caption || '',
+                altText: img.alt_text || '',
+                isNew: false
+            }, galleryGrid));
+        });
+    }
+
+    initWdescEditors('#subq_editor_' + sqKey);
+    refreshSubQuestionOrderingUI(variantCard);
+}
+
+function bindSubQuestionCardEvents(variantCard, sqCard) {
+    const titleInput = sqCard.querySelector('.subq-title-input');
+    const titlePreview = sqCard.querySelector('.subq-title-preview');
+    const browseBtn = sqCard.querySelector('.subq-browse-btn');
+    const fileInput = sqCard.querySelector('.subq-file-input');
+    const dropzone = sqCard.querySelector('.subq-dropzone');
+    const galleryGrid = sqCard.querySelector('.subq-gallery-grid');
+
+    titleInput.addEventListener('input', () => {
+        titlePreview.textContent = titleInput.value;
+    });
+
+    sqCard.querySelector('.toggle-subq-body').addEventListener('click', function () {
+        const body = sqCard.querySelector('.subq-card-body');
+        const hidden = body.classList.toggle('hidden');
+        this.textContent = hidden ? 'Expand' : 'Collapse';
+    });
+
+    sqCard.querySelector('.move-subq-up').addEventListener('click', () => {
+        const prev = sqCard.previousElementSibling;
+        if (prev) moveDomNodeSafely(sqCard, prev, 'before');
+        refreshSubQuestionOrderingUI(variantCard);
+    });
+
+    sqCard.querySelector('.move-subq-down').addEventListener('click', () => {
+        const next = sqCard.nextElementSibling;
+        if (next) moveDomNodeSafely(sqCard, next, 'after');
+        refreshSubQuestionOrderingUI(variantCard);
+    });
+
+    sqCard.querySelector('.remove-subq-btn').addEventListener('click', () => {
+        if (!confirm('Remove this Sub Question and its images?')) return;
+        const edId = 'subq_editor_' + sqCard.dataset.sqKey;
+        if (typeof tinymce !== 'undefined' && tinymce.get(edId)) {
+            tinymce.remove(tinymce.get(edId));
+        }
+        sqCard.remove();
+        refreshSubQuestionOrderingUI(variantCard);
+    });
+
+    browseBtn.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', () => {
+        handleSubQuestionFilesSelected(fileInput.files, galleryGrid);
+        fileInput.value = '';
+    });
+
+    dropzone.addEventListener('dragover', e => {
+        e.preventDefault();
+        dropzone.classList.add('border-blue-500', 'bg-blue-50');
+    });
+    dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-blue-500', 'bg-blue-50');
+    });
+    dropzone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzone.classList.remove('border-blue-500', 'bg-blue-50');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            handleSubQuestionFilesSelected(e.dataTransfer.files, galleryGrid);
+        }
+    });
+}
+
+function validateSubQClientFile(file) {
+    if (!file) return 'Invalid file.';
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const okExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+    const okMime = SUBQ_ALLOWED_TYPES.includes((file.type || '').toLowerCase());
+    if (!okMime && !okExt) {
+        return `"${file.name}" is not a supported format (JPG, JPEG, PNG, WEBP).`;
+    }
+    if (file.size > SUBQ_MAX_BYTES) {
+        return `"${file.name}" exceeds 5 MB limit.`;
+    }
+    return null;
+}
+
+function handleSubQuestionFilesSelected(fileList, galleryGrid) {
+    Array.from(fileList || []).forEach(file => {
+        const err = validateSubQClientFile(file);
+        if (err) {
+            toastr.error(err);
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = e => {
+            const card = createSubQuestionImageCard({
+                existingId: null,
+                file: file,
+                previewUrl: e.target.result,
+                caption: '',
+                altText: '',
+                isNew: true
+            }, galleryGrid);
+            galleryGrid.appendChild(card);
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function createSubQuestionImageCard(item, galleryGrid) {
+    const imgCard = document.createElement('div');
+    imgCard.className = 'subq-img-card border border-gray-200 rounded-lg p-2 bg-white shadow-xs flex flex-col gap-2';
+    imgCard.setAttribute('draggable', 'true');
+    if (item.existingId) {
+        imgCard.dataset.existingId = String(item.existingId);
+    }
+    if (item.file) {
+        imgCard._newFile = item.file;
+    }
+
+    const badge = item.isNew
+        ? '<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100 text-amber-800">New</span>'
+        : '<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-emerald-100 text-emerald-800">Saved</span>';
+
+    imgCard.innerHTML = `
+        <div class="relative">
+            <img src="${item.previewUrl}" class="subq-img-preview w-full h-28 object-cover rounded border bg-gray-100">
+            <div class="absolute top-1 left-1">${badge}</div>
+            <div class="absolute top-1 right-1 flex gap-1">
+                <button type="button" class="subq-img-left px-1.5 py-0.5 bg-white/90 text-gray-700 text-xs rounded border hover:bg-gray-100" title="Move Left">←</button>
+                <button type="button" class="subq-img-right px-1.5 py-0.5 bg-white/90 text-gray-700 text-xs rounded border hover:bg-gray-100" title="Move Right">→</button>
+                <button type="button" class="subq-img-replace px-1.5 py-0.5 bg-blue-600 text-white text-xs rounded hover:bg-blue-700" title="Replace Image">↻</button>
+                <button type="button" class="subq-img-remove px-1.5 py-0.5 bg-red-600 text-white text-xs rounded hover:bg-red-700" title="Remove Image">✕</button>
+            </div>
+            <input type="file" accept="image/jpeg, image/jpg, image/png, image/webp" class="hidden subq-img-replace-input">
+        </div>
+        <input type="text" class="subq-img-caption w-full border border-gray-200 px-2 py-1 rounded text-xs" value="${escapeServiceHtml(item.caption)}" placeholder="Caption (optional)">
+        <input type="text" class="subq-img-alt w-full border border-gray-200 px-2 py-1 rounded text-xs" value="${escapeServiceHtml(item.altText)}" placeholder="Alt text (optional)">
+    `;
+
+    imgCard.querySelector('.subq-img-left').addEventListener('click', () => {
+        if (imgCard.previousElementSibling) {
+            galleryGrid.insertBefore(imgCard, imgCard.previousElementSibling);
+        }
+    });
+    imgCard.querySelector('.subq-img-right').addEventListener('click', () => {
+        if (imgCard.nextElementSibling) {
+            galleryGrid.insertBefore(imgCard.nextElementSibling, imgCard);
+        }
+    });
+    imgCard.querySelector('.subq-img-remove').addEventListener('click', () => {
+        imgCard.remove();
+    });
+
+    const repBtn = imgCard.querySelector('.subq-img-replace');
+    const repInput = imgCard.querySelector('.subq-img-replace-input');
+    repBtn.addEventListener('click', () => repInput.click());
+    repInput.addEventListener('change', () => {
+        const repFile = repInput.files && repInput.files[0];
+        if (!repFile) return;
+        const err = validateSubQClientFile(repFile);
+        if (err) {
+            toastr.error(err);
+            repInput.value = '';
+            return;
+        }
+        if (imgCard.dataset.existingId) {
+            imgCard._replaceFile = repFile;
+        } else {
+            imgCard._newFile = repFile;
+        }
+        const reader = new FileReader();
+        reader.onload = e => {
+            imgCard.querySelector('.subq-img-preview').src = e.target.result;
+        };
+        reader.readAsDataURL(repFile);
+        repInput.value = '';
+    });
+
+    // Drag-and-drop image reordering within the Sub Question gallery
+    imgCard.addEventListener('dragstart', e => {
+        window.__draggedSubQImgCard = imgCard;
+        imgCard.classList.add('opacity-50');
+        if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+        }
+    });
+    imgCard.addEventListener('dragend', () => {
+        imgCard.classList.remove('opacity-50');
+        window.__draggedSubQImgCard = null;
+    });
+    imgCard.addEventListener('dragover', e => {
+        if (window.__draggedSubQImgCard && window.__draggedSubQImgCard.parentElement === galleryGrid) {
+            e.preventDefault();
+        }
+    });
+    imgCard.addEventListener('drop', e => {
+        const dragged = window.__draggedSubQImgCard;
+        if (!dragged || dragged === imgCard || dragged.parentElement !== galleryGrid) return;
+        e.preventDefault();
+        const cards = Array.from(galleryGrid.children);
+        if (cards.indexOf(dragged) < cards.indexOf(imgCard)) {
+            galleryGrid.insertBefore(dragged, imgCard.nextSibling);
+        } else {
+            galleryGrid.insertBefore(dragged, imgCard);
+        }
+    });
+
+    return imgCard;
+}
+
+function moveDomNodeSafely(node, targetNode, position) {
+    if (typeof tinymce !== 'undefined') {
+        tinymce.triggerSave();
+    }
+    const reinitIds = [];
+    node.querySelectorAll('textarea').forEach(ta => {
+        if (ta.id && typeof tinymce !== 'undefined' && tinymce.get(ta.id)) {
+            reinitIds.push(ta.id);
+            tinymce.remove(tinymce.get(ta.id));
+        }
+    });
+
+    if (position === 'before') {
+        node.parentElement.insertBefore(node, targetNode);
+    } else {
+        node.parentElement.insertBefore(targetNode, node);
+    }
+
+    reinitIds.forEach(edId => initWdescEditors('#' + edId));
+}
+
+function refreshVariantOrderingUI() {
+    document.querySelectorAll('#variantWrapper .variant-card').forEach((card, idx) => {
+        const badge = card.querySelector('.variant-badge');
+        const sortInput = card.querySelector('.variant-sort-input');
+        if (badge) badge.textContent = `Main Question #${idx + 1}`;
+        if (sortInput) sortInput.value = String(idx);
+    });
+}
+
+function refreshSubQuestionOrderingUI(variantCard) {
+    const sqCards = variantCard.querySelectorAll('.sub-questions-container .subq-card');
+    const countBadge = variantCard.querySelector('.subq-count-badge');
+    if (countBadge) countBadge.textContent = String(sqCards.length);
+    sqCards.forEach((sqCard, idx) => {
+        const badge = sqCard.querySelector('.subq-badge');
+        if (badge) badge.textContent = `Sub Question #${idx + 1}`;
+    });
+}
+
+function appendSubQuestionsToFormData(formData) {
+    document.querySelectorAll('#variantWrapper .variant-card').forEach((card, vIdx) => {
+        const vKey = card.dataset.variantKey || String(vIdx);
+        const sortInput = card.querySelector('.variant-sort-input');
+        if (sortInput) sortInput.value = String(vIdx);
+
+        card.querySelectorAll('.sub-questions-container .subq-card').forEach((sqCard, sqIdx) => {
+            const sqKey = sqCard.dataset.sqKey;
+            const sqId = sqCard.dataset.sqId || '';
+            const titleVal = (sqCard.querySelector('.subq-title-input')?.value || '').trim();
+            const editorEl = sqCard.querySelector('.subq-editor');
+            const descVal = editorEl ? editorEl.value : '';
+
+            formData.append(`sub_questions[${vKey}][${sqKey}][id]`, sqId);
+            formData.append(`sub_questions[${vKey}][${sqKey}][title]`, titleVal);
+            formData.append(`sub_questions[${vKey}][${sqKey}][description]`, descVal);
+            formData.append(`sub_questions[${vKey}][${sqKey}][sort_order]`, String(sqIdx));
+
+            let existingIdx = 0;
+            let newIdx = 0;
+            sqCard.querySelectorAll('.subq-gallery-grid .subq-img-card').forEach((imgCard, imgOrder) => {
+                const caption = (imgCard.querySelector('.subq-img-caption')?.value || '').trim();
+                const altText = (imgCard.querySelector('.subq-img-alt')?.value || '').trim();
+
+                if (imgCard.dataset.existingId) {
+                    const exId = imgCard.dataset.existingId;
+                    formData.append(`subq_existing[${vKey}][${sqKey}][${existingIdx}][id]`, exId);
+                    formData.append(`subq_existing[${vKey}][${sqKey}][${existingIdx}][caption]`, caption);
+                    formData.append(`subq_existing[${vKey}][${sqKey}][${existingIdx}][alt_text]`, altText);
+                    formData.append(`subq_existing[${vKey}][${sqKey}][${existingIdx}][sort_order]`, String(imgOrder));
+                    if (imgCard._replaceFile) {
+                        formData.append(`subq_replace[${vKey}][${sqKey}][${exId}]`, imgCard._replaceFile);
+                    }
+                    existingIdx += 1;
+                } else if (imgCard._newFile) {
+                    formData.append(`subq_files[${vKey}][${sqKey}][]`, imgCard._newFile);
+                    formData.append(`subq_new_meta[${vKey}][${sqKey}][${newIdx}][caption]`, caption);
+                    formData.append(`subq_new_meta[${vKey}][${sqKey}][${newIdx}][alt_text]`, altText);
+                    formData.append(`subq_new_meta[${vKey}][${sqKey}][${newIdx}][sort_order]`, String(imgOrder));
+                    newIdx += 1;
+                }
+            });
+        });
+    });
 }
 
 $('#serviceForm').on('submit', function (e) {
-    tinymce.triggerSave();
+    e.preventDefault();
+    if (typeof tinymce !== 'undefined') {
+        tinymce.triggerSave();
+    }
+    refreshVariantOrderingUI();
+
     let modal = $('#serviceModal');
     const previewImg = $('#previewImg');
     let webForm = $('#serviceForm');
-    e.preventDefault();
     const formData = new FormData(this);
-    e.preventDefault();
+    appendSubQuestionsToFormData(formData);
+
     $('.is-invalid').removeClass('is-invalid');
     $('.invalid-feedback').empty();
+    $('.error-text').remove();
     $('#submitBtn').prop('disabled', true).html(
         '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...'
     );
@@ -489,19 +899,20 @@ $('#serviceForm').on('submit', function (e) {
 
             if (response.success) {
                 toastr.success(response.message);
+                destroyDynamicEditors();
                 webForm[0].reset();
                 modal.addClass('hidden');
                 previewImg.attr('src', '');
                 $('#edit_id').val('');
                 loadServices();
-                $('#subcategory').empty()
+                $('#subcategory').empty();
             } else {
                 if (response.errors) {
                     $.each(response.errors, function (field, message) {
                         toastr.error(message.replaceAll('_', ' '));
                         $('#' + field).addClass('is-invalid');
                         $('#' + field + '_error').text(message.replaceAll('_', ' '));
-                    })
+                    });
                 } else {
                     if (response.pointsErrors) {
                         $(".error-text").remove();
@@ -516,31 +927,29 @@ $('#serviceForm').on('submit', function (e) {
                                 if (input.length > 0) {
                                     input.after('<span class="error-text text-danger">' + message + '</span>');
                                 }
-
-                            } else {
-                                let input = $("input='" + fieldName + "[]'").eq(index);
                             }
-                        })
-
+                        });
                     }
-                    else if (response.variantErrors) {
+                    else if (response.variantErrors || response.subQuestionErrors) {
                         $(".error-text").remove();
-                        $.each(response.variantErrors, function (filed, message) {
-                            let parts = filed.split('.');
-                            let fieldName = parts[0];
-                            let index = parts[1];
-                            toastr.error(message);
+                        if (response.variantErrors) {
+                            $.each(response.variantErrors, function (filed, message) {
+                                let parts = filed.split('.');
+                                let fieldName = parts[0];
+                                let index = parts[1];
+                                toastr.error(message);
 
-                            if (typeof index !== "undefined") {
-                                let input = $("[name='" + fieldName + "[]']").eq(index);
-                                if (input.length > 0) {
-                                    input.after('<span class="error-text text-danger">' + message + '</span>');
+                                if (typeof index !== "undefined") {
+                                    let input = $("[name='" + fieldName + "[]']").eq(index);
+                                    if (input.length > 0) {
+                                        input.after('<span class="error-text text-danger">' + message + '</span>');
+                                    }
                                 }
-
-                            } else {
-                                let input = $("input='" + fieldName + "[]'").eq(index);
-                            }
-                        })
+                            });
+                        }
+                        if (response.subQuestionErrors) {
+                            response.subQuestionErrors.forEach(msg => toastr.error(msg));
+                        }
                     } else {
                         toastr.error(response.message);
                     }
@@ -550,11 +959,10 @@ $('#serviceForm').on('submit', function (e) {
             toastr.error('An error occurred while saving ');
         },
         complete: function () {
-            // Re-enable submit button
             $('#submitBtn').prop('disabled', false).text('Save ');
         }
-    })
-})
+    });
+});
 
 loadServices();
 serviceData = [];

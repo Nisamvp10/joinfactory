@@ -1,6 +1,6 @@
 <!-- Banner Modal -->
 <div id="serviceModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 wrapModal">
-  <div class="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[80vh] min-h-[80vh] overflow-scroll">
+  <div class="bg-white rounded-lg shadow-xl w-full max-w-5xl max-h-[85vh] min-h-[80vh] overflow-y-auto">
     <div class="flex items-center justify-between p-6 border-b border-gray-200">
       <h2 class="text-2xl font-bold text-gray-900 head"></h2>
       <button data-close="serviceModal" class="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">
@@ -24,6 +24,7 @@
         <form class="p-6 space-y-6" id="serviceForm" enctype="multipart/form-data" method="post"> 
              <?= csrf_field() ?>
               <input type="hidden" name="itmId" id="edit_id" />
+              <input type="hidden" name="sub_questions_present" value="1" />
                <div id="step1" class="step">
                     <div class="grid grid-cols-1 md:grid-cols-1 gap-6">
                         <div >
@@ -184,7 +185,12 @@
                     </div>
                      <div id="step4" class="step hidden">
                     <div class="grid grid-cols-1 md:grid-cols-1 gap-6">
-                        <h3>Product or Sub Service </h3>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="text-lg font-semibold text-gray-800">Main Questions &amp; Sub-Questions (Service Content)</h3>
+                                <p class="text-xs text-gray-500 mt-0.5">Add Main Questions (or Topics) and unlimited Sub Questions with descriptions &amp; multiple images under each.</p>
+                            </div>
+                        </div>
                           <div class="hidden">
                            <label class="block text-sm font-medium text-gray-700 mb-1">Product Main Title *</label>
                            <div class="relative">
@@ -193,37 +199,39 @@
                                <div class="invalid-feedback" id="variant_main_title_error"></div>
                            </div>
                         </div>
-                        <div id="variantWrapper">
-                            <div class="border border-gray-200 rounded-lg p-4 new-row mt-2">
-                                <input type="hidden" name="variantId" value="" />
+                        <div id="variantWrapper" class="space-y-4">
+                            <div class="border border-gray-200 rounded-lg p-4 new-row mt-2 variant-card" data-variant-key="v0">
+                                <input type="hidden" name="variantId[]" value="" />
+                                <input type="hidden" name="variant_key[]" class="variant-key-input" value="v0" />
+                                <input type="hidden" name="variant_sort_order[]" class="variant-sort-input" value="0" />
                                 <div>
-                                    <label class="block mb-2 text-sm font-semibold">Product Title</label>
+                                    <label class="block mb-2 text-sm font-semibold">Main Question / Section Title *</label>
                                     <input type="text" name="variant_title[]" class="w-full border p-2 rounded mb-2" placeholder="Enter Title">
                                 </div>
 
                                 <div>
-                                    <label class="block mb-2 text-sm font-semibold">Description</label>
+                                    <label class="block mb-2 text-sm font-semibold">Description <span class="text-xs font-normal text-gray-500">(optional if Sub Questions are added)</span></label>
                                     <textarea name="variant_notes[]" class="w-full border p-2 rounded mb-2 wdesc" id="sds" placeholder="Enter Short Description"></textarea>
                                 </div>
 
                                <div>
-                                    <label class="block mb-2 text-sm font-semibold">Image</label>
+                                    <label class="block mb-2 text-sm font-semibold">Main Question Images (Optional)</label>
 
                                     <input type="file"
-                                        name="variant[]"
+                                        name="variant[v0][]"
                                         multiple
                                         accept="image/jpeg, image/jpg, image/png, image/webp, image/svg+xml"
-                                        class="bg-gray-100 border px-4 py-2 rounded hover:bg-gray-200 w-full"
+                                        class="variantImages bg-gray-100 border px-4 py-2 rounded hover:bg-gray-200 w-full"
                                         id="variantImages">
 
                                     <!-- Preview Area -->
-                                    <div id="variantPreview" class="mt-3 flex flex-wrap gap-2"></div>
+                                    <div id="variantPreview" class="variantPreview mt-3 flex flex-wrap gap-2"></div>
                                 </div>
 
                             </div>
                         </div>
 
-                        <button type="button" onclick="addVariantRow()" class="bg-blue-500 text-white px-3 py-2 rounded mt-2">+ Add Product</button>
+                        <button type="button" onclick="addVariantRow()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg mt-2 font-medium text-sm transition-colors">+ Add Main Question / Product</button>
                     </div>
                     <div class="flex justify-end space-x-4 pt-6 gap-3 border-t border-gray-200">
                             <button type="button" class="border px-4 py-2 rounded" onclick="prevStep(1)">Previous</button>
